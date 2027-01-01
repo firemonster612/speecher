@@ -15,6 +15,8 @@ val SpeechProvider.spokenLanguages: List<String>
             SpeechProvider.ChatGpt -> codexDictationLanguages
             SpeechProvider.Claude -> claudeVoiceLanguages
             SpeechProvider.ChatGptAstra,
+            // Google doesn't publish what Antigravity listens for.
+            SpeechProvider.Gemini,
             SpeechProvider.Endpoint -> endpointSpeechLanguages
             is SpeechProvider.Cloud ->
                 if (service.languages.isEmpty()) endpointSpeechLanguages

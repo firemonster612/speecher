@@ -16,7 +16,8 @@ private const val QUIET_SHARE_OF_LOUDEST = 0.1
 /**
  * Where a long dictation is cut into the utterances ChatGPT reads one by one: it drops all of an
  * utterance's text once it lags too far behind its end (docs/research/0004). One ends at the first
- * pause past 20 s, or at 40 s if none comes. The desktop's AudioPieces.
+ * pause past 20 s, or at 40 s if none comes. The desktop's AudioPieces. An upload that takes only
+ * so much audio is cut at these ends too.
  */
 internal class UtteranceCuts {
     private var bytes = 0

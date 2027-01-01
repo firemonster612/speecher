@@ -117,10 +117,16 @@ private fun uploadRequest(
                     )
                     .build()
             CloudRequestShape.RawAudio -> wav
-            CloudRequestShape.Base64Json -> Base64JsonBody(JsonObject(emptyMap()).with(fields), wav)
+            // The fields, a model at least, follow the audio in the one object.
+            CloudRequestShape.Base64Json ->
+                Base64WavBody(
+                    "{\"input\":[{\"type\":\"audio\",\"mime_type\":\"audio/wav\",\"data\":\"",
+                    wav,
+                    "\"}],${JsonObject(emptyMap()).with(fields).toString().drop(1)}",
+                )
         }
     // A service names its limit for the file, or for the whole body where the file is part of it.
-    val size = (if (body is Base64JsonBody) body else wav).contentLength()
+    val size = (if (body is Base64WavBody) body else wav).contentLength()
     val pcmBytes = wav.contentLength() - WAV_HEADER_BYTES
     val limit =
         when {
@@ -159,12 +165,11 @@ private fun JsonObject.with(path: String, value: JsonElement): JsonObject {
     return JsonObject(this + (key to child.with(path.substringAfter('.'), value)))
 }
 
-/** [json], which holds a field at least, with [wav] in base64 as its `input`. */
-private class Base64JsonBody(json: JsonObject, private val wav: RequestBody) : RequestBody() {
-    private val before =
-        "{\"input\":[{\"type\":\"audio\",\"mime_type\":\"audio/wav\",\"data\":\""
-            .encodeToByteArray()
-    private val after = "\"}],${json.toString().drop(1)}".encodeToByteArray()
+/** JSON that carries [wav] in base64, encoded as it is sent, between [before] and [after]. */
+internal class Base64WavBody(before: String, private val wav: RequestBody, after: String) :
+    RequestBody() {
+    private val before = before.encodeToByteArray()
+    private val after = after.encodeToByteArray()
 
     override fun contentType() = "application/json".toMediaType()
 

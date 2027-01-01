@@ -8,7 +8,7 @@
 #
 # Run it as an administrator in the user's desktop session: the old window, the
 # tray and the global shortcut need one. It changes the machine: the hosts file
-# sends github.com and api.openai.com to a local HTTPS server, a throwaway
+# sends github.com to a local HTTPS server, a throwaway
 # certificate joins the trusted roots, and the user's Speecher is reinstalled
 # per-user with tests\migration\master-0.2.0.conf as its settings, Launch at
 # login on, Ctrl+Alt+F9 as its global shortcut, an OpenAI key and a CLI Proxy
@@ -18,10 +18,10 @@
 # which the local server answers with the new installer and its SHA-256. The
 # old app saves the OpenAI key in Credential Manager itself, then downloads and
 # verifies the installer on its own; the script presses the old window's own
-# "Restart now" through UI Automation, and the old app runs Setup. The new
-# binary's requests to stub OpenAI and proxy servers show it reads both keys,
-# after the update and again after an edit and a restart. Each check is a PASS
-# or FAIL line in DIR\summary.txt; the exit status is 1 if any failed.
+# "Restart now" through UI Automation, and the old app runs Setup. The new app
+# no longer uses either key, so both must be gone from the registry and
+# Credential Manager, after the update and again after an edit and a restart.
+# Each check is a PASS or FAIL line in DIR\summary.txt; the exit status is 1 if any failed.
 param(
     [Parameter(Mandatory)][string]$OldInstaller,
     [Parameter(Mandatory)][string]$NewInstaller,
@@ -49,9 +49,7 @@ $Shortcut = "Ctrl+Alt+F9"
 $StubTranscript = "speecher migration stub transcript"
 New-Item -ItemType Directory -Force $Evidence | Out-Null
 $Summary = Join-Path $Evidence "summary.txt"
-$KeyLog = Join-Path $Evidence "keys-seen.log"
 Set-Content $Summary ""
-Set-Content $KeyLog ""
 $script:Failed = @()
 
 function Check($Name, $Ok, $Detail = "") {
@@ -150,10 +148,10 @@ function Check-State([string]$Label) {
     $expected = [ordered]@{
         "app/setupCompleted" = "true"; "app/launchAtLogin" = "true"; "shortcuts/activationMode" = "toggle"
         "audio/preRollMs" = "400"; "refinement/provider" = "anthropic"; "refinement/defaultWritingProfile" = "work"
-        "openai/model" = "gpt-6-luna"; "anthropic/model" = "claude-opus-5-5"; "anthropic/auth/mode" = "cliproxy"
+        "openai/model" = "gpt-6-luna"; "anthropic/model" = "claude-opus-5-5"; "anthropic/signIn" = "cliproxy"; "anthropic/auth/mode" = ""
         "output/insertThroughAccessibility" = "false"; "output/pressPasteKeys" = "false"; "output/keepOnClipboard" = "true"
         "output/format" = "html"; "updates/channel" = "stable"
-        "cliproxy/baseUrl" = "http://127.0.0.1:8317"; "shortcuts/toggleDictation" = $Shortcut
+        "cliproxy/baseUrl" = ""; "shortcuts/toggleDictation" = $Shortcut
     }
     $wrong = @($expected.Keys | Where-Object { (Setting $_) -ne $expected[$_] } | ForEach-Object { "$_=$(Setting $_)" })
     Check "$Label.settings" ($wrong.Count -eq 0) $(if ($wrong) { $wrong -join "; " } else { "$($expected.Count) keys as expected" })
@@ -172,22 +170,22 @@ function Check-ShortcutReleased([string]$Label) {
     Check "$Label.shortcut_released" ($state -eq "free") "$Shortcut $state after Speecher quit"
 }
 
-# --- The servers: github.com, api.openai.com and the proxy, served here -----
+# --- The servers: github.com and a speech server, served here ---------------
 
-function Serve-Stubs($Version, $Build, $Keys) {
+function Serve-Stubs($Version, $Build) {
     # A CA and a server certificate it signs, as github.com presents: 0.2.0
     # closes the connection to a self-signed server certificate even when it
     # is a trusted root.
     $ca = New-SelfSignedCertificate -Subject "CN=Speecher update E2E CA" -CertStoreLocation Cert:\LocalMachine\My `
         -KeyUsage CertSign, CRLSign, DigitalSignature -TextExtension @("2.5.29.19={critical}{text}ca=1") `
         -NotAfter (Get-Date).AddDays(2)
-    $certificate = New-SelfSignedCertificate -DnsName "github.com", "api.openai.com" -Signer $ca `
+    $certificate = New-SelfSignedCertificate -DnsName "github.com" -Signer $ca `
         -CertStoreLocation Cert:\LocalMachine\My -NotAfter (Get-Date).AddDays(2)
     $public = Join-Path $env:TEMP "speecher-e2e-ca.cer"
     Export-Certificate -Cert $ca -FilePath $public | Out-Null
     Import-Certificate -FilePath $public -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
     $hosts = "$env:windir\System32\drivers\etc\hosts"
-    foreach ($hostName in "github.com", "api.openai.com") {
+    foreach ($hostName in "github.com") {
         if (-not (Select-String -Path $hosts -Pattern "$hostName # speecher-e2e" -SimpleMatch -Quiet)) {
             Add-Content $hosts "`n127.0.0.1 $hostName # speecher-e2e"
         }
@@ -198,14 +196,11 @@ function Serve-Stubs($Version, $Build, $Keys) {
     } | ConvertTo-Json
     Set-Content (Join-Path $Evidence "update-manifest.json") $manifest
     # Plain HTTP/1.1 over TcpListener, TLS through SslStream on 443, with no
-    # http.sys binding to leave behind. A request to api.openai.com or the
-    # proxy only notes, by name, whether it carried its key.
+    # http.sys binding to leave behind.
     $job = Start-ThreadJob -ArgumentList $certificate.Thumbprint, $manifest, (Resolve-Path $NewInstaller).Path,
-            (Join-Path $Evidence "https-requests.log"), $KeyLog, $ManifestPath, $InstallerPath, $Keys, $StubTranscript -ScriptBlock {
-        param($thumbprint, $manifest, $installer, $log, $keyLog, $manifestPath, $installerPath, $keys, $stubTranscript)
+            (Join-Path $Evidence "https-requests.log"), $ManifestPath, $InstallerPath, $StubTranscript -ScriptBlock {
+        param($thumbprint, $manifest, $installer, $log, $manifestPath, $installerPath, $stubTranscript)
         $certificate = Get-Item "Cert:\LocalMachine\My\$thumbprint"
-        $refined = "event: response.output_text.delta`ndata: {`"type`":`"response.output_text.delta`",`"delta`":`"speecher migration refined`"}`n`n" +
-            "event: response.completed`ndata: {`"type`":`"response.completed`",`"response`":{}}`n`n"
         function Read-Request($stream) {
             $head = [IO.MemoryStream]::new()
             while (-not ($head.Length -ge 4 -and [Text.Encoding]::ASCII.GetString($head.ToArray(), $head.Length - 4, 4) -eq "`r`n`r`n")) {
@@ -221,12 +216,6 @@ function Serve-Stubs($Version, $Build, $Keys) {
             while ($read -lt $length) { $n = $stream.Read($body, $read, $length - $read); if ($n -le 0) { break }; $read += $n }
             return @{ Method = ($lines[0] -split ' ')[0]; Path = ($lines[0] -split ' ')[1]; Headers = $headers; Body = $body }
         }
-        function Note-Key($name, $request) {
-            $sent = "$($request.Headers['authorization']) $($request.Headers['x-api-key'])"
-            $ok = $keys[$name] -and $sent.Contains($keys[$name])
-            if ($ok) { Add-Content $keyLog "$(Get-Date -Format HH:mm:ss) $name" }
-            return $ok
-        }
         function Reply($stream, $status, [byte[]]$body, $type = "application/octet-stream") {
             $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status`r`nContent-Type: $type`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n")
             $stream.Write($head, 0, $head.Length)
@@ -235,7 +224,6 @@ function Serve-Stubs($Version, $Build, $Keys) {
         }
         $listeners = @{
             tls = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 443)
-            proxy = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 8317)
             speech = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 8318)
         }
         $listeners.Values | ForEach-Object { $_.Start() }
@@ -255,14 +243,6 @@ function Serve-Stubs($Version, $Build, $Keys) {
                     $empty = [byte[]]::new(0)
                     if ($name -eq "speech") {
                         Reply $stream "200 OK" ([Text.Encoding]::UTF8.GetBytes("{`"text`":`"$stubTranscript`"}")) "application/json"
-                    } elseif ($name -eq "proxy") {
-                        Reply $stream $(if (Note-Key "proxy" $request) { "502 Bad Gateway" } else { "401 Unauthorized" }) $empty
-                    } elseif ($request.Method -eq "POST") {
-                        if ($request.Path -eq "/v1/responses" -and (Note-Key "openai" $request)) {
-                            Reply $stream "200 OK" ([Text.Encoding]::UTF8.GetBytes($refined)) "text/event-stream"
-                        } else {
-                            Reply $stream "401 Unauthorized" $empty
-                        }
                     } elseif ($request.Path -eq $manifestPath) {
                         Reply $stream "200 OK" ([Text.Encoding]::UTF8.GetBytes($manifest))
                     } elseif ($request.Path -eq $installerPath) {
@@ -283,27 +263,14 @@ function Serve-Stubs($Version, $Build, $Keys) {
     return $job
 }
 
-# A second of warbling tone, for a speech server to be asked about.
-function Write-Tone([string]$Path) {
-    $samples = 16000
-    $writer = [IO.BinaryWriter]::new([IO.File]::Create($Path))
-    $writer.Write([Text.Encoding]::ASCII.GetBytes("RIFF")); $writer.Write([int](36 + 2 * $samples))
-    $writer.Write([Text.Encoding]::ASCII.GetBytes("WAVEfmt ")); $writer.Write([int]16); $writer.Write([int16]1); $writer.Write([int16]1)
-    $writer.Write([int]16000); $writer.Write([int]32000); $writer.Write([int16]2); $writer.Write([int16]16)
-    $writer.Write([Text.Encoding]::ASCII.GetBytes("data")); $writer.Write([int](2 * $samples))
-    for ($i = 0; $i -lt $samples; $i++) { $writer.Write([int16](8000 * [math]::Sin($i * (0.12 + 0.04 * [math]::Sin($i / 800))))) }
-    $writer.Close()
-}
-
-# The new binary, with no window, refines a transcript through each stub,
-# which takes the request only with the key the old app saved.
-function Prove-Keys([string]$Label, [string]$Audio) {
-    foreach ($pair in @(@("openai", "openai"), @("anthropic", "proxy"))) {
-        $before = @(Get-Content $KeyLog | Where-Object { $_ -match " $($pair[1])$" }).Count
-        $output = Invoke-Speecher transcribe --model endpoint --refine $pair[0] --output none --stdout $Audio
-        $after = @(Get-Content $KeyLog | Where-Object { $_ -match " $($pair[1])$" }).Count
-        Check "$Label.$($pair[1])_key_read" ($after -gt $before) "exit $LASTEXITCODE`: $(($output.Trim() -split "`r?`n")[-1])"
-    }
+# The new app deletes the keys it no longer uses as it starts, and lists one it
+# has yet to delete from Credential Manager in secrets/inKeyring.
+function Check-RetiredKeys([string]$Label) {
+    $gone = try {
+        WaitFor { -not (Setting "openai/apiKey") -and -not (Setting "cliproxy/apiKey") -and
+            (Setting "secrets/inKeyring") -notmatch "openai-api-key|cliproxy-api-key" } 30 ""
+    } catch { $false }
+    Check "$Label.retired_keys_gone" $gone "secrets/inKeyring=$(Setting "secrets/inKeyring")"
 }
 
 # Presses a button by its accessible name in one of the process's windows, as
@@ -332,18 +299,17 @@ Import-Settings (Join-Path $Repo "tests\migration\master-0.2.0.conf")
 Set-ItemProperty (Join-Path $SettingsKey "updates") -Name lastCheckTime -Value 0 -Type QWord
 Set-ItemProperty (Join-Path $SettingsKey "updates") -Name autoInstall -Value "true"
 Set-Setting "shortcuts/toggleDictation" $Shortcut
-# 0.2.0 moves the OpenAI key into Credential Manager as it starts; the proxy
-# key it keeps in the registry, for the new app to move.
-$keys = @{ openai = "sk-e2e-" + [guid]::NewGuid().ToString("N"); proxy = "e2e-proxy-" + [guid]::NewGuid().ToString("N") }
-Set-Setting "openai/apiKey" $keys.openai
-Set-Setting "cliproxy/apiKey" $keys.proxy
+# 0.2.0 moves the OpenAI key into Credential Manager as it starts and keeps the
+# proxy key in the registry; the new app deletes both.
+Set-Setting "openai/apiKey" ("sk-e2e-" + [guid]::NewGuid().ToString("N"))
+Set-Setting "cliproxy/apiKey" ("e2e-proxy-" + [guid]::NewGuid().ToString("N"))
 Set-Content (Join-Path $App "sentinel.txt") "kept"
 
 # The new build's version, from the speecher-version.txt build-installer.ps1
 # writes beside the installer, so Speecher itself never runs before the update.
 $build = [int]((Get-Content (Join-Path (Split-Path $NewInstaller) "speecher-version.txt")) -replace '.*\(build (\d+)\).*', '$1')
 $version = (Get-Content (Join-Path (Split-Path $NewInstaller) "speecher-version.txt")) -replace '^speecher (\S+) .*', '$1'
-$stubs = Serve-Stubs $version $build $keys
+$stubs = Serve-Stubs $version $build
 
 # Free before the old app starts, so holding it below proves it is the old app's.
 Check "old.shortcut_free_before" ((Get-ShortcutState) -eq "free") "$Shortcut"
@@ -415,15 +381,12 @@ $wavChoice = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\
 Check "default_handler_untouched" ($wavChoice -ne "Speecher.AudioFile") "wav UserChoice=$wavChoice"
 Check-State "first_launch"
 
-# The keys, read by the new binary on its own. Transcribing a file needs a
-# speech server, which a stub is.
+Check-RetiredKeys "first_launch"
+
 Quit-Speecher
 Check-ShortcutReleased "first_launch"
-$audio = Join-Path $env:TEMP "speecher-e2e-tone.wav"
-Write-Tone $audio
 Set-Setting "endpoint/speech/baseUrl" "http://127.0.0.1:8318/v1"
 Set-Setting "endpoint/speech/model" "stub"
-Prove-Keys "after_update" $audio
 
 # One edit through the running app, then a restart as at the next login. The
 # CLI's vocabulary add saves only the vocabulary; the whole snapshot a Quick
@@ -434,10 +397,10 @@ Quit-Speecher
 Start-Speecher
 Check-State "after_edit_and_restart"
 $terms = ((Setting "stt/vocabularyEntries") -replace '^@ByteArray\((.*)\)$', '$1' | ConvertFrom-Json).term
+Check-RetiredKeys "after_edit_and_restart"
 Check "edit_saved" ($terms -contains "migration e2e term")
 Quit-Speecher
 Check-ShortcutReleased "after_edit_and_restart"
-Prove-Keys "after_edit_and_restart" $audio
 reg export "HKCU\Software\io.github.firemonster612\speecher" (Join-Path $Evidence "settings-after.reg") /y | Out-Null
 (Get-Content (Join-Path $Evidence "settings-after.reg")) -replace '^("apiKey")=.*$', '$1="<redacted>"' |
     Set-Content (Join-Path $Evidence "settings-after.reg")

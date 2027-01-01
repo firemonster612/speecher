@@ -97,29 +97,24 @@ Speecher reads Claude Code and Codex Keychain entries through
 An entry that does not trust that tool can still ask for access. Keychain
 operations time out after a few seconds.
 
-Claude Code's entry is updated through the same `security` tool. Credentials
-travel over stdin, and Speecher does not change the access list. The tool's
-input buffer limits automatic refresh to documents whose hex-encoded update
-command fits under 4096 bytes, roughly 2 KiB of credential data minus the
-service and account names. Larger entries remain readable. Speecher checks the
-compact JSON, including known output fields, before contacting OAuth and asks
-you to run `claude` and `/login` if it cannot fit. It checks the final size too.
-A provider response can contain larger tokens or scopes; if these no longer fit
-after rotation, the write fails without truncation and you may need to sign in
-again with the CLI.
+Claude Code's entry is updated through the same `security` tool, as Claude Code
+does it, and Speecher does not change the access list. Credentials travel over
+stdin. The tool reads 4096 bytes there at most, so a larger update goes as
+arguments, which other processes of the same user can see while it runs. If the
+Keychain refuses the update, the sign-in moves to `.credentials.json` in Claude
+Code's config directory and the entry is deleted.
 
 Codex writes its Keychain entry through its native Rust keyring. Writing that
 entry from another process can change its Keychain partition and disrupt
-Codex's access. Speecher therefore only reads macOS Codex Keychain entries and
-rejects automatic refresh before contacting OAuth. Run `codex login` to refresh
-that entry. Codex file-based refresh and Windows Credential Manager refresh
-remain supported.
+Codex's access. When a Keychain login needs renewing, Speecher therefore has
+the installed Codex do it, then reads the entry again. Only with no Codex
+installed does Speecher write the entry, through `security`.
 
-For supported refreshes, Speecher checks that the entry still exists before
+When it writes an entry, Speecher checks that the entry still exists before
 writing and rechecks the login after the OAuth request. These checks cannot
 prevent every race with a CLI changing the entry at the same instant. Access
-denial never selects a plaintext login. Codex uses the file first and Keychain
-only when the file is absent, as described in the README.
+denial never selects a plaintext login. Codex's `config.toml` says whether its
+login is in the file or the Keychain, as described in the README.
 
 Apple's [securityd partition selection](https://github.com/apple-oss-distributions/Security/blob/main/securityd/src/clientid.cpp)
 distinguishes Apple tools, Apple-issued developer identities, and other
@@ -183,16 +178,12 @@ allows them. It saves a dummy OpenAI key in the old app's Accounts pane, waits
 for the old app's own update check and presses Install and restart through
 System Events. After the relaunch it checks that `speecher.log` reads
 `trusted=1` for the candidate's cdhash, that the TCC records still allow it,
-that the settings carried over, that the ChatGPT panel on the new app's Models
-page shows the key as saved with no Keychain prompt and that Speecher has one login item. The job
+that the settings carried over, that the OpenAI key's Keychain item, which the
+new app no longer uses, is gone with no prompt and that Speecher has one login item. The job
 summary marks each check PASS or FAIL, and the `release-gate-evidence`
 artifact keeps what step 8 asks for. 0.2.0 crashed on the runner now and then
 before offering the update; the gate then starts the update over, three
 attempts in all, and lists the crash reports as NOTED.
-
-A self-signed candidate always fails `after.openai_key_without_prompt`: macOS
-asks once for the Keychain item after each such update, as CLI login Keychain
-prompts above explains.
 
 The summary marks what a runner can't check NOT_VERIFIED, never PASS: the
 setup assistant and first dictation of step 3, real microphone audio, the
@@ -247,10 +238,10 @@ hand.
    - A dictation with screenshot context on refines with no Screen & System
      Audio Recording prompt, and System Settings still lists Speecher there,
      on.
-   - Models shows Claude and ChatGPT as signed in, and ChatGPT's panel shows
-     the OpenAI key as saved, with no request to sign in again. A self-signed build asks once for
-     your Mac password to read the OpenAI key (see CLI login Keychain
-     prompts); any other Keychain prompt is a failure.
+   - Models shows Claude and ChatGPT as signed in, and the
+     `speecher`/`openai-api-key` item is gone from Keychain Access. A
+     self-signed build may ask once for your Mac password for each CLI login
+     (see CLI login Keychain prompts); any other Keychain prompt is a failure.
    - System Settings > General > Login Items lists Speecher once.
    - Quit it and start it from Finder or Launchpad, which is how LaunchServices
      starts it at login too: its window takes clicks and typed keys. On a

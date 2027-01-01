@@ -260,6 +260,28 @@ class SpeechClientsTest {
         codex.client.cancel()
     }
 
+    @Test
+    fun `Claude Voice connects to Claude Code's host, as claude_ai answers only browsers`() {
+        var opened = ""
+        val transport =
+            object : FakeTransport() {
+                override fun open(
+                    url: String,
+                    headers: Map<String, String>,
+                    subprotocol: String?,
+                    listener: WebSocketTransport.Listener,
+                ) {
+                    opened = url
+                }
+            }
+        ClaudeVoiceClient(transport, "token", emptyList(), "en", {}).cancel()
+
+        assertEquals(
+            "https://api.anthropic.com/api/ws/speech_to_text/voice_stream",
+            opened.substringBefore('?'),
+        )
+    }
+
     /**
      * A Claude stream that opened after [heldBytes] of audio were spoken and the person stopped, so
      * all of it went out at once.

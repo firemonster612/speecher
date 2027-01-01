@@ -4,10 +4,13 @@
 
 #include "core/AppSettings.h"
 #include "core/ChatGptProfile.h"
-#include "providers/CliProxyCredentials.h"
+#include "providers/CodexAppServer.h"
 #include "providers/CodexCredentialStorage.h"
+#include "providers/CodexGrant.h"
+#include "providers/CredentialLocks.h"
 #include "providers/OpenAiAuthProvider.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -16,12 +19,19 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QTimer>
 
 // Last, as on Windows it brings in windows.h and its macros.
 #include "common/native_credentials.h"
 
 using namespace speecher;
 using namespace speecher::test;
+
+const AccountSettings codexCli = [] {
+    AccountSettings accounts;
+    accounts.chatGptSignIn = SignInMethod::Cli;
+    return accounts;
+}();
 
 class OpenAiAuthTests : public QObject {
     Q_OBJECT
@@ -37,7 +47,7 @@ private slots:
         }
     }
 
-    void codexMacKeychainRejectsRefreshBeforeNetwork()
+    void onlyCodexRenewsItsKeychainLogin()
     {
         DummyCodexNative native;
         const QByteArray document = QJsonDocument(QJsonObject{
@@ -50,9 +60,12 @@ private slots:
         QVERIFY(native.write(document));
         const CodexCredentialStorage storage;
         QString error;
-        QVERIFY(!storage.write(document, &error));
-        error.clear();
-        QCOMPARE(storage.read(&error), document);
+        // A Codex that renews nothing.
+        const QByteArray codex = qgetenv("SPEECHER_TEST_CODEX_EXECUTABLE");
+        const auto restoreCodex = qScopeGuard([&] {
+            codex.isNull() ? qunsetenv("SPEECHER_TEST_CODEX_EXECUTABLE") : qputenv("SPEECHER_TEST_CODEX_EXECUTABLE", codex);
+        });
+        qputenv("SPEECHER_TEST_CODEX_EXECUTABLE", "/usr/bin/true");
 
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
@@ -64,12 +77,12 @@ private slots:
             socket->write("HTTP/1.1 400 Bad Request\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
             socket->flush();
         });
-        const QByteArray previousUrl = qgetenv("SPEECHER_CODEX_TOKEN_URL");
+        const QByteArray previousUrl = qgetenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE");
         const auto restore = qScopeGuard([&] {
-            previousUrl.isNull() ? qunsetenv("SPEECHER_CODEX_TOKEN_URL") : qputenv("SPEECHER_CODEX_TOKEN_URL", previousUrl);
+            previousUrl.isNull() ? qunsetenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE") : qputenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE", previousUrl);
         });
-        qputenv("SPEECHER_CODEX_TOKEN_URL", QStringLiteral("http://127.0.0.1:%1/token").arg(server.serverPort()).toUtf8());
-        const OpenAiAuth auth = OpenAiAuthProvider(nullptr, OpenAiAuthMode::CodexOauth).resolve();
+        qputenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE", QStringLiteral("http://127.0.0.1:%1/token").arg(server.serverPort()).toUtf8());
+        const OpenAiAuth auth = OpenAiAuthProvider(codexCli).resolve();
         QVERIFY(!auth.ok);
         QCOMPARE(requests, 0);
         QVERIFY2(auth.status.contains(QStringLiteral("codex login")), qPrintable(auth.status));
@@ -100,7 +113,7 @@ private slots:
         qputenv("USERPROFILE", QFile::encodeName(isolatedHome.path()));
         qputenv("CODEX_HOME", QFile::encodeName(dir.filePath(QStringLiteral(".codex"))));
         qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
-        OpenAiAuthProvider provider(nullptr, OpenAiAuthMode::CodexOauth);
+        OpenAiAuthProvider provider(codexCli);
         QVERIFY(provider.resolve(false).bearerToken == QStringLiteral("home-token"));
         qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(dir.filePath(QStringLiteral("missing.json"))));
         QVERIFY(!provider.resolve(false).ok);
@@ -111,36 +124,78 @@ private slots:
 #endif
     }
 
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
-    void codexNativeLoginAndFilePrecedence()
+    void codexLoginComesFromTheStoreItsConfigNames()
     {
+        if (!DummyCodexNative::available()) QSKIP("No keyring of its own.");
         DummyCodexNative native;
-        const QByteArray root = R"({"auth_mode":"chatgpt","OPENAI_API_KEY":"sk-native-key","tokens":{"access_token":"native-é-🎙","account_id":"native-account"}})";
-        QVERIFY(native.write(root));
-        OpenAiAuthProvider oauth(nullptr, OpenAiAuthMode::CodexOauth);
-        QVERIFY(oauth.resolve(false).bearerToken == QStringLiteral("native-é-🎙"));
-        OpenAiAuthProvider key(nullptr, OpenAiAuthMode::CodexApiKey);
-        QVERIFY(key.resolve(false).bearerToken == QStringLiteral("sk-native-key"));
-
-        // Explicit test paths cannot use the native entry, even when absent.
-        qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(native.directory.filePath(QStringLiteral("missing"))));
-        QVERIFY(!key.resolve(false).ok);
-        qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
-
+        QVERIFY(native.write(R"({"auth_mode":"chatgpt","tokens":{"access_token":"native-é-🎙","account_id":"native-account"}})"));
         QFile file(native.authPath());
         QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(R"({"OPENAI_API_KEY":"sk-file-key"})");
+        file.write(R"({"tokens":{"access_token":"file-token"}})");
         file.close();
-        QVERIFY(key.resolve(false).bearerToken == QStringLiteral("sk-file-key"));
-        // A malformed existing file does not quietly choose the native login.
-        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
-        file.write("invalid JSON");
-        file.close();
-        QVERIFY(!key.resolve(false).ok);
-        QVERIFY(file.remove());
-        QVERIFY(key.resolve(false).bearerToken == QStringLiteral("sk-native-key"));
+        const OpenAiAuthProvider provider(codexCli);
+        QCOMPARE(provider.resolve(false).bearerToken, QStringLiteral("native-é-🎙"));
+        native.useStore("auto");
+        QCOMPARE(provider.resolve(false).bearerToken, QStringLiteral("native-é-🎙"));
+        native.useStore("file");
+        QCOMPARE(provider.resolve(false).bearerToken, QStringLiteral("file-token"));
+
+        native.remove();
+        native.useStore("auto");
+        QCOMPARE(provider.resolve(false).bearerToken, QStringLiteral("file-token"));
+        native.useStore("keyring");
+        QVERIFY(!provider.resolve(false).ok);
+
+        // Explicit test paths cannot use the native entry, even when absent.
+        QVERIFY(native.write(R"({"tokens":{"access_token":"native"}})"));
+        qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(native.directory.filePath(QStringLiteral("missing"))));
+        QVERIFY(!provider.resolve(false).ok);
     }
-#endif
+
+    void codexConfigChoosesTheStore_data()
+    {
+        QTest::addColumn<QByteArray>("config");
+        QTest::addColumn<QString>("token");
+        QTest::addColumn<QString>("problem");
+        const QString file = QStringLiteral("file-token");
+        QTest::newRow("unset") << QByteArray("model = \"gpt-6-luna\"\n") << file << QString();
+        QTest::newRow("file") << QByteArray("cli_auth_credentials_store = \"file\" # here\n") << file << QString();
+        QTest::newRow("another table's key")
+            << QByteArray("[profiles.a]\ncli_auth_credentials_store = \"ephemeral\"\n") << file << QString();
+        QTest::newRow("quoted in a text")
+            << QByteArray("instructions = \"\"\"\ncli_auth_credentials_store = \"ephemeral\"\n\"\"\"\n") << file << QString();
+        QTest::newRow("ephemeral") << QByteArray("cli_auth_credentials_store = 'ephemeral'\n")
+                                   << QString() << QStringLiteral("forget its sign-in");
+        QTest::newRow("quoted key") << QByteArray("\"cli_auth_credentials_store\" = \"ephemeral\"\n")
+                                    << QString() << QStringLiteral("forget its sign-in");
+        QTest::newRow("literal key") << QByteArray("'cli_auth_credentials_store' = \"ephemeral\"\n")
+                                     << QString() << QStringLiteral("forget its sign-in");
+        QTest::newRow("encrypted")
+            << QByteArray("cli_auth_credentials_store = \"keyring\"\r\n\r\n[features]\r\nsecret_auth_storage = true\r\n")
+            << QString() << QStringLiteral("encrypts its sign-in");
+        // Codex deletes the file once it has encrypted the login.
+        QTest::newRow("encrypted or file")
+            << QByteArray("cli_auth_credentials_store = \"auto\"\n[features]\nsecret_auth_storage = true\n") << file << QString();
+    }
+
+    void codexConfigChoosesTheStore()
+    {
+        QFETCH(QByteArray, config);
+        QFETCH(QString, token);
+        QFETCH(QString, problem);
+        QTemporaryDir home;
+        for (const auto &[name, bytes] : {std::pair("auth.json", QByteArray(R"({"tokens":{"access_token":"file-token"}})")),
+                                         std::pair("config.toml", config)}) {
+            QFile file(home.filePath(QString::fromLatin1(name)));
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size());
+        }
+        const QByteArray previous = qgetenv("CODEX_HOME");
+        const auto restore = qScopeGuard([&] { qputenv("CODEX_HOME", previous); });
+        qputenv("CODEX_HOME", QFile::encodeName(home.path()));
+        const OpenAiAuth auth = OpenAiAuthProvider(codexCli).resolve(false);
+        QCOMPARE(auth.bearerToken, token);
+        QVERIFY2(problem.isEmpty() || auth.status.contains(problem), qPrintable(auth.status));
+    }
 
 #ifdef Q_OS_WIN
     void windowsCredentialSizeUsesUtf16()
@@ -171,8 +226,11 @@ private slots:
         QTest::addColumn<QString>("concurrentChange");
         for (const QString &change : {QStringLiteral("none"), QStringLiteral("metadata"), QStringLiteral("login"), QStringLiteral("logout")}) {
             QTest::newRow(qPrintable(QStringLiteral("file-") + change)) << false << change;
-#ifdef Q_OS_WIN
-            QTest::newRow(qPrintable(QStringLiteral("native-") + change)) << true << change;
+#ifndef Q_OS_MACOS
+            // Only Codex writes its Keychain entry.
+            if (DummyCodexNative::available()) {
+                QTest::newRow(qPrintable(QStringLiteral("native-") + change)) << true << change;
+            }
 #endif
         }
     }
@@ -182,24 +240,18 @@ private slots:
         QFETCH(bool, nativeStore);
         QFETCH(QString, concurrentChange);
         QTemporaryDir directory;
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
         std::unique_ptr<DummyCodexNative> native;
         if (nativeStore) native = std::make_unique<DummyCodexNative>();
-#else
-        Q_UNUSED(nativeStore);
-#endif
         const QByteArray previousPath = qgetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
-        const QByteArray previousUrl = qgetenv("SPEECHER_CODEX_TOKEN_URL");
+        const QByteArray previousUrl = qgetenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE");
         const auto restore = qScopeGuard([&] {
             previousPath.isNull() ? qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH") : qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", previousPath);
-            previousUrl.isNull() ? qunsetenv("SPEECHER_CODEX_TOKEN_URL") : qputenv("SPEECHER_CODEX_TOKEN_URL", previousUrl);
+            previousUrl.isNull() ? qunsetenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE") : qputenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE", previousUrl);
         });
         const QString path = directory.filePath(QStringLiteral("auth.json"));
         if (!nativeStore) qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(path));
         const auto write = [&](const QByteArray &bytes) {
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
             if (native) return native->write(bytes);
-#endif
             QFile file(path);
             return file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(bytes) == bytes.size();
         };
@@ -230,13 +282,10 @@ private slots:
                 updated.insert(QStringLiteral("tokens"), tokens);
                 QVERIFY(write(QJsonDocument(updated).toJson(QJsonDocument::Compact)));
             } else if (concurrentChange == QStringLiteral("logout")) {
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
                 if (native) native->remove();
                 else
-#endif
                     QVERIFY(QFile::remove(path));
             }
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
             if (native) {
                 // A file appearing during a native refresh cannot redirect its
                 // rotated tokens or the result of this resolution.
@@ -244,14 +293,13 @@ private slots:
                 QVERIFY(file.open(QIODevice::WriteOnly));
                 file.write(R"({"tokens":{"access_token":"other-store"}})");
             }
-#endif
             const QByteArray payload = R"({"access_token":"refreshed","refresh_token":"rotated"})";
             socket->write("HTTP/1.1 200 OK\r\nContent-Length: " + QByteArray::number(payload.size())
                           + "\r\nConnection: close\r\n\r\n" + payload);
             socket->flush();
         });
-        qputenv("SPEECHER_CODEX_TOKEN_URL", QStringLiteral("http://127.0.0.1:%1/token").arg(server.serverPort()).toUtf8());
-        const OpenAiAuth auth = OpenAiAuthProvider(nullptr, OpenAiAuthMode::CodexOauth).resolve();
+        qputenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE", QStringLiteral("http://127.0.0.1:%1/token").arg(server.serverPort()).toUtf8());
+        const OpenAiAuth auth = OpenAiAuthProvider(codexCli).resolve();
         QString error;
         const QByteArray bytes = storage.read(&error);
         if (concurrentChange == QStringLiteral("logout")) {
@@ -275,13 +323,11 @@ private slots:
             }
             QCOMPARE(saved.value(QStringLiteral("tokens")).toObject().value(QStringLiteral("refresh_token")).toString(), QStringLiteral("rotated"));
         }
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
         if (native) {
             QFile file(native->authPath());
             QVERIFY(file.open(QIODevice::ReadOnly));
             QCOMPARE(file.readAll(), QByteArray(R"({"tokens":{"access_token":"other-store"}})"));
         }
-#endif
     }
 
     void codexOauthRefreshesExpiredToken()
@@ -291,10 +337,12 @@ private slots:
 
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
+        QByteArray requestHeaders;
         QByteArray requestBody;
         connect(&server, &QTcpServer::newConnection, this, [&] {
             QTcpSocket *socket = server.nextPendingConnection();
             const QByteArray request = readHttpRequest(socket, 1000);
+            requestHeaders = headersOf(request);
             requestBody = request.mid(request.indexOf("\r\n\r\n") + 4);
             const QByteArray payload = QJsonDocument(QJsonObject{
                 {QStringLiteral("access_token"), QStringLiteral("REFRESHED_TOKEN")},
@@ -309,25 +357,25 @@ private slots:
 
         qputenv("SPEECHER_TEST_CODEX_AUTH_PATH",
                 QFile::encodeName(dir.filePath(QStringLiteral(".codex/auth.json"))));
-        qputenv("SPEECHER_CODEX_TOKEN_URL",
+        qputenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE",
                 QStringLiteral("http://127.0.0.1:%1/oauth/token").arg(server.serverPort()).toUtf8());
         const auto cleanup = qScopeGuard([] {
             qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
-            qunsetenv("SPEECHER_CODEX_TOKEN_URL");
+            qunsetenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE");
         });
 
-        OpenAiAuthProvider provider(nullptr, OpenAiAuthMode::CodexOauth);
-        QCOMPARE(provider.status().text, QStringLiteral("Codex OAuth token expired"));
+        OpenAiAuthProvider provider(codexCli);
+        QCOMPARE(provider.resolve(false).status, QStringLiteral("Codex OAuth token expired"));
         const OpenAiAuth auth = provider.resolve();
         QVERIFY2(auth.ok, qPrintable(auth.status));
         QCOMPARE(auth.bearerToken, QStringLiteral("REFRESHED_TOKEN"));
-        QVERIFY(provider.status().ready);
+        QVERIFY(provider.resolve(false).ok);
 
-        const QJsonObject body = QJsonDocument::fromJson(requestBody).object();
-        QCOMPARE(body.value(QStringLiteral("grant_type")).toString(), QStringLiteral("refresh_token"));
-        QCOMPARE(body.value(QStringLiteral("refresh_token")).toString(), QStringLiteral("codex-refresh-token"));
-        QCOMPARE(body.value(QStringLiteral("client_id")).toString(), CliProxyCredentials::codexClientId());
-        QCOMPARE(body.value(QStringLiteral("scope")).toString(), QStringLiteral("openid profile email"));
+        QCOMPARE(requestBody, QByteArray(R"({"client_id":"app_EMoamEEZ73f0CkXaXp7hrann","grant_type":"refresh_token",)"
+                                         R"("refresh_reason":"proactive_expiry","refresh_token":"codex-refresh-token"})"));
+        QVERIFY(requestHeaders.contains("\r\ncontent-type: application/json"));
+        QVERIFY(requestHeaders.contains("\r\noriginator: codex_cli_rs"));
+        QVERIFY(requestHeaders.contains("\r\nuser-agent: codex_cli_rs/"));
 
         // Rotated tokens land back in ~/.codex/auth.json.
         QFile file(dir.filePath(QStringLiteral(".codex/auth.json")));
@@ -337,6 +385,161 @@ private slots:
         QCOMPARE(tokens.value(QStringLiteral("refresh_token")).toString(), QStringLiteral("rotated-codex-refresh"));
         QCOMPARE(tokens.value(QStringLiteral("id_token")).toString(), QStringLiteral("new-id-token"));
     }
+
+    void codexRenewsWhenCodexWould_data()
+    {
+        QTest::addColumn<QString>("token");
+        QTest::addColumn<int>("daysSinceRefresh");
+        QTest::addColumn<QString>("reason");
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        QTest::newRow("four minutes left") << jwtWithExpiry(now.addSecs(4 * 60)) << 0 << "proactive_expiry";
+        QTest::newRow("six minutes left") << jwtWithExpiry(now.addSecs(6 * 60)) << 30 << "";
+        QTest::newRow("no expiry, nine days") << "opaque" << 9 << "scheduled";
+        QTest::newRow("no expiry, seven days") << "opaque" << 7 << "";
+    }
+
+    void codexRenewsWhenCodexWould()
+    {
+        QFETCH(QString, token);
+        QFETCH(int, daysSinceRefresh);
+        QFETCH(QString, reason);
+        // Codex writes nanoseconds.
+        const QString refreshed = QDateTime::currentDateTimeUtc().addDays(-daysSinceRefresh)
+                                      .toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss.'123456789Z'"));
+        const QJsonObject tokens{{QStringLiteral("access_token"), token}};
+        QCOMPARE(codexRenewalReason({{QStringLiteral("tokens"), tokens}, {QStringLiteral("last_refresh"), refreshed}}), reason);
+    }
+
+    // The grant goes back to the issuer and client the login came from, and
+    // the login keeps saying so unless an override sent it elsewhere.
+    void codexRenewsWithTheLoginsOwnIssuer_data()
+    {
+        QTest::addColumn<bool>("overridden");
+        QTest::newRow("issuer") << false;
+        QTest::newRow("override") << true;
+    }
+
+    void codexRenewsWithTheLoginsOwnIssuer()
+    {
+        QFETCH(bool, overridden);
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        QByteArray request;
+        connect(&server, &QTcpServer::newConnection, this, [&] {
+            QTcpSocket *socket = server.nextPendingConnection();
+            request = readHttpRequest(socket, 1000);
+            socket->write(httpResponse("200 OK", "application/json", R"({"access_token":"renewed"})"));
+            socket->flush();
+        });
+        const QString origin = QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort());
+        if (overridden) qputenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE", (origin + QStringLiteral("/elsewhere")).toUtf8());
+        const auto restore = qScopeGuard([] { qunsetenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE"); });
+        const QJsonObject provenance{{QStringLiteral("issuer"), origin + QLatin1Char('/')},
+                                     {QStringLiteral("client_id"), QStringLiteral("app_other")}};
+        const QJsonObject tokens{{QStringLiteral("refresh_token"), QStringLiteral("dummy")},
+                                 {QStringLiteral("oauth_provenance"), provenance}};
+        QVERIFY(refreshCodexToken(tokens, QStringLiteral("scheduled"), 2000).ok);
+        QVERIFY(request.startsWith(overridden ? "POST /elsewhere " : "POST /oauth/token "));
+        QVERIFY(request.contains(R"("client_id":"app_other")"));
+        QCOMPARE(renewedCodexProvenance(tokens).toObject(), overridden ? QJsonObject() : provenance);
+    }
+
+    void codexLoginClientIdOverrideRenews()
+    {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        QByteArray request;
+        connect(&server, &QTcpServer::newConnection, this, [&] {
+            QTcpSocket *socket = server.nextPendingConnection();
+            request = readHttpRequest(socket, 1000);
+            socket->write(httpResponse("200 OK", "application/json", R"({"access_token":"renewed"})"));
+            socket->flush();
+        });
+        qputenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE", QStringLiteral("http://127.0.0.1:%1/token").arg(server.serverPort()).toUtf8());
+        qputenv("CODEX_APP_SERVER_LOGIN_CLIENT_ID", "app_mine");
+        const auto restore = qScopeGuard([] {
+            qunsetenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE");
+            qunsetenv("CODEX_APP_SERVER_LOGIN_CLIENT_ID");
+        });
+        QVERIFY(refreshCodexToken({{QStringLiteral("refresh_token"), QStringLiteral("dummy")}}, QStringLiteral("scheduled"), 2000).ok);
+        QVERIFY(request.contains(R"("client_id":"app_mine")"));
+    }
+
+    // Codex holds its lock only while it saves. Speecher's request doesn't
+    // wait for that, its save does, and the lock file stays for the others.
+    void codexLockGuardsOnlyTheSave()
+    {
+        QTemporaryDir dir;
+        QVERIFY(writeCodexAuth(dir.path(), jwtWithExpiry(QDateTime::currentDateTimeUtc().addSecs(-60))));
+        const QString path = dir.filePath(QStringLiteral(".codex/auth.json"));
+        auto codex = std::make_unique<FileLock>(path + QStringLiteral(".lock"));
+        QVERIFY(codex->lock(0));
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        bool askedWhileLocked = false;
+        bool savedWhileLocked = false;
+        connect(&server, &QTcpServer::newConnection, this, [&] {
+            QTcpSocket *socket = server.nextPendingConnection();
+            readHttpRequest(socket, 1000);
+            askedWhileLocked = codex != nullptr;
+            socket->write(httpResponse("200 OK", "application/json", R"({"access_token":"renewed","refresh_token":"rotated"})"));
+            socket->flush();
+            QTimer::singleShot(500, this, [&] {
+                savedWhileLocked = OpenAiAuthProvider(codexCli).resolve(false).ok;
+                codex.reset();
+            });
+        });
+        qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(path));
+        qputenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE", QStringLiteral("http://127.0.0.1:%1/token").arg(server.serverPort()).toUtf8());
+        const auto restore = qScopeGuard([] {
+            qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
+            qunsetenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE");
+        });
+        const OpenAiAuth auth = OpenAiAuthProvider(codexCli).resolve();
+        QVERIFY2(auth.ok, qPrintable(auth.status));
+        QCOMPARE(auth.bearerToken, QStringLiteral("renewed"));
+        QVERIFY(askedWhileLocked);
+        QVERIFY(!savedWhileLocked);
+        QVERIFY(QFile::exists(path + QStringLiteral(".lock")));
+    }
+
+    // Renewing early may fail while the token still works.
+    void codexTokenOutlivesAFailedEarlyRenewal()
+    {
+        QTemporaryDir dir;
+        const QString token = jwtWithExpiry(QDateTime::currentDateTimeUtc().addSecs(120));
+        QVERIFY(writeCodexAuth(dir.path(), token));
+        qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(dir.filePath(QStringLiteral(".codex/auth.json"))));
+        qputenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE", "none:");
+        const auto restore = qScopeGuard([] {
+            qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
+            qunsetenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE");
+        });
+        QCOMPARE(OpenAiAuthProvider(codexCli).resolve().bearerToken, token);
+    }
+
+#ifndef Q_OS_WIN
+    void installedCodexIsAskedToRenew()
+    {
+        QTemporaryDir dir;
+        const QString log = dir.filePath(QStringLiteral("log"));
+        const QString codex = writeFakeClaudeScript(dir.filePath(QStringLiteral("codex")),
+            QStringLiteral("for i in 1 2 3; do read -r line; echo \"$line\" >> '%1'; done\n"
+                           "echo '{\"id\":1,\"result\":{}}'\necho '{\"method\":\"account/updated\"}'\n"
+                           "echo '{\"id\":2,\"result\":{}}'\nread -r line\n").arg(log));
+        const QByteArray previous = qgetenv("SPEECHER_TEST_CODEX_EXECUTABLE");
+        const auto restore = qScopeGuard([&] {
+            previous.isNull() ? qunsetenv("SPEECHER_TEST_CODEX_EXECUTABLE") : qputenv("SPEECHER_TEST_CODEX_EXECUTABLE", previous);
+        });
+        qputenv("SPEECHER_TEST_CODEX_EXECUTABLE", QFile::encodeName(codex));
+        QVERIFY(CodexAppServer::renewInstalledLogin(5000));
+        QFile asked(log);
+        QVERIFY(asked.open(QIODevice::ReadOnly));
+        QVERIFY(asked.readAll().endsWith("{\"id\":2,\"method\":\"account/read\",\"params\":{\"refreshToken\":true}}\n"));
+        qputenv("SPEECHER_TEST_CODEX_EXECUTABLE", "/usr/bin/false");
+        QVERIFY(!CodexAppServer::renewInstalledLogin(5000));
+    }
+#endif
 
     void codexOauthRefreshFailure()
     {
@@ -356,74 +559,17 @@ private slots:
 
         qputenv("SPEECHER_TEST_CODEX_AUTH_PATH",
                 QFile::encodeName(dir.filePath(QStringLiteral(".codex/auth.json"))));
-        qputenv("SPEECHER_CODEX_TOKEN_URL",
+        qputenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE",
                 QStringLiteral("http://127.0.0.1:%1/oauth/token").arg(server.serverPort()).toUtf8());
         const auto cleanup = qScopeGuard([] {
             qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
-            qunsetenv("SPEECHER_CODEX_TOKEN_URL");
+            qunsetenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE");
         });
 
-        OpenAiAuthProvider provider(nullptr, OpenAiAuthMode::CodexOauth);
+        OpenAiAuthProvider provider(codexCli);
         const OpenAiAuth auth = provider.resolve();
         QVERIFY(!auth.ok);
         QVERIFY2(auth.status.contains(QStringLiteral("invalid_grant")), qPrintable(auth.status));
-    }
-
-    void automaticRefinementNeverRefreshesCodexCredentials()
-    {
-        QTemporaryDir dir;
-        QVERIFY(writeCodexAuth(dir.path(), jwtWithExpiry(QDateTime::currentDateTimeUtc().addSecs(-60))));
-
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
-        int refreshRequests = 0;
-        connect(&server, &QTcpServer::newConnection, this, [&] {
-            QTcpSocket *socket = server.nextPendingConnection();
-            readHttpRequest(socket, 1000);
-            ++refreshRequests;
-            const QByteArray payload = QByteArrayLiteral("{\"error\":\"invalid_grant\"}");
-            socket->write("HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: "
-                          + QByteArray::number(payload.size()) + "\r\nConnection: close\r\n\r\n" + payload);
-            socket->flush();
-        });
-
-        const bool hadOpenAiKey = qEnvironmentVariableIsSet("OPENAI_API_KEY");
-        const QByteArray oldOpenAiKey = qgetenv("OPENAI_API_KEY");
-        qputenv("SPEECHER_TEST_CODEX_AUTH_PATH",
-                QFile::encodeName(dir.filePath(QStringLiteral(".codex/auth.json"))));
-        qputenv("SPEECHER_CODEX_TOKEN_URL",
-                QStringLiteral("http://127.0.0.1:%1/oauth/token").arg(server.serverPort()).toUtf8());
-        qunsetenv("OPENAI_API_KEY");
-        const auto cleanup = qScopeGuard([hadOpenAiKey, oldOpenAiKey] {
-            qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
-            qunsetenv("SPEECHER_CODEX_TOKEN_URL");
-            if (hadOpenAiKey) {
-                qputenv("OPENAI_API_KEY", oldOpenAiKey);
-            } else {
-                qunsetenv("OPENAI_API_KEY");
-            }
-        });
-
-        OpenAiAuthProvider provider(nullptr, OpenAiAuthMode::Auto);
-        const OpenAiAuth auth = provider.resolve();
-        QVERIFY(!auth.ok);
-        QCOMPARE(refreshRequests, 0);
-        AccountSettings legacy;
-        legacy.openAiAuthMode = OpenAiAuthMode::CodexOauth;
-        QVERIFY(!OpenAiAuthProvider::forRefinement(nullptr, legacy).resolve().ok);
-        QCOMPARE(refreshRequests, 0);
-    }
-
-    void openAiAuthStatusSaysWhetherTheSignInIsReady()
-    {
-        const OpenAiAuthStatus missing = OpenAiAuthProvider(nullptr, OpenAiAuthMode::Settings).status();
-        QCOMPARE(missing.text, QStringLiteral("Settings API key not found"));
-        QVERIFY(!missing.ready);
-
-        const OpenAiAuthStatus saved =
-            OpenAiAuthProvider(nullptr, OpenAiAuthMode::Settings, {}, {}, QStringLiteral("sk-test"), {}).status();
-        QCOMPARE(saved.text, QStringLiteral("Signed in"));
-        QVERIFY(saved.ready);
     }
 
     void openAiAuthProviderCliproxyMode()
@@ -432,18 +578,17 @@ private slots:
         QVERIFY(writeCliProxyAccount(dir.path(), QStringLiteral("codex-c@example.com.json"), QStringLiteral("codex"),
                                      QStringLiteral("codex-token-c"), QDateTime::currentDateTimeUtc().addSecs(3600)));
 
-        OpenAiAuthProvider provider(nullptr, OpenAiAuthMode::Cliproxy, QString(), dir.path());
-        const OpenAiAuth auth = provider.resolve();
+        AccountSettings accounts;
+        accounts.chatGptSignIn = SignInMethod::Cliproxy;
+        accounts.cliproxyOauthDir = dir.path();
+        const OpenAiAuth auth = OpenAiAuthProvider(accounts).resolve();
         QVERIFY2(auth.ok, qPrintable(auth.status));
         QCOMPARE(auth.bearerToken, QStringLiteral("codex-token-c"));
-        QVERIFY(auth.chatgptBackend);
-        QCOMPARE(auth.endpointBase, QStringLiteral("https://chatgpt.com/backend-api/codex"));
         QCOMPARE(auth.accountId, QStringLiteral("acct"));
     }
 
     // Streaming reads the one ChatGPT sign-in: Speecher's own login in its
-    // helper profile, the Codex CLI's, or a CLI Proxy API account. Cleanup's
-    // API billing stays its own.
+    // helper profile, the Codex CLI's, or a CLI Proxy API account.
     void chatGptSignInChoosesTheStreamingLogin()
     {
         QTemporaryDir dir;
@@ -462,23 +607,18 @@ private slots:
         qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(dir.filePath(QStringLiteral(".codex/auth.json"))));
 
         AccountSettings accounts;
-        accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy;
         accounts.openAiCliproxyAccount = file;
         accounts.cliproxyOauthDir = dir.path();
-        accounts.cliproxyBaseUrl = QStringLiteral("https://proxy.example");
-        accounts.cliproxyApiKey = QStringLiteral("server-key");
 
-        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn(accounts).resolve().bearerToken, QStringLiteral("speecher-token"));
-        accounts.chatGptSignIn = ChatGptSignIn::CodexCli;
-        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn(accounts).resolve().bearerToken, QStringLiteral("cli-token"));
-        accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
-        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn(accounts).resolve().bearerToken, QStringLiteral("proxy-token"));
-        QCOMPARE(OpenAiAuthProvider::forRefinement(nullptr, accounts).resolve().bearerToken,
-                 QStringLiteral("server-key"));
+        QCOMPARE(OpenAiAuthProvider(accounts).resolve().bearerToken, QStringLiteral("speecher-token"));
+        accounts.chatGptSignIn = SignInMethod::Cli;
+        QCOMPARE(OpenAiAuthProvider(accounts).resolve().bearerToken, QStringLiteral("cli-token"));
+        accounts.chatGptSignIn = SignInMethod::Cliproxy;
+        QCOMPARE(OpenAiAuthProvider(accounts).resolve().bearerToken, QStringLiteral("proxy-token"));
 
-        accounts.chatGptSignIn = ChatGptSignIn::Speecher;
+        accounts.chatGptSignIn = SignInMethod::Speecher;
         QVERIFY(QFile::remove(profile + QStringLiteral("/auth.json")));
-        const OpenAiAuth signedOut = OpenAiAuthProvider::forChatGptSignIn(accounts).resolve();
+        const OpenAiAuth signedOut = OpenAiAuthProvider(accounts).resolve();
         QVERIFY(!signedOut.ok);
         QCOMPARE(signedOut.status, QStringLiteral("Sign in to ChatGPT on Models to use your plan."));
     }

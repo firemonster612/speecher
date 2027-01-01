@@ -19,10 +19,13 @@ import app.speecher.android.provider.takesKeyTerms
 import app.speecher.android.provider.transcribesAfterStop
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.sharedHttp
+import app.speecher.protocol.AI_CODE_BASE
+import app.speecher.protocol.CLOUD_CODE_BASE
 import app.speecher.protocol.Cancellation
 import app.speecher.protocol.ClaudeVoiceClient
 import app.speecher.protocol.CleanupStrength
 import app.speecher.protocol.CodexDictationClient
+import app.speecher.protocol.GeminiModel
 import app.speecher.protocol.OAuthTokens
 import app.speecher.protocol.ProviderFailure
 import app.speecher.protocol.ProviderFailureKind
@@ -33,6 +36,7 @@ import app.speecher.protocol.SpeechEvent
 import app.speecher.protocol.SpeechUploadClient
 import app.speecher.protocol.cloudSpeechUpload
 import app.speecher.protocol.endpointSpeechUpload
+import app.speecher.protocol.geminiModelRequest
 import app.speecher.protocol.modelSupportsUltrafast
 import app.speecher.protocol.refineTranscript
 import app.speecher.protocol.refinementVocabulary
@@ -40,6 +44,7 @@ import app.speecher.protocol.speechTerms
 import app.speecher.protocol.transcribeRecording
 import app.speecher.protocol.transcribeSpeech
 import app.speecher.protocol.transcribeWithAstra
+import app.speecher.protocol.transcribeWithGemini
 import app.speecher.protocol.webSocketTransport
 import app.speecher.protocol.withLearnedCorrections
 import app.speecher.protocol.withVariablesFilled
@@ -83,7 +88,7 @@ class DictationServices(
             mapOf(
                 Provider.Claude to
                     Endpoints(
-                        "wss://claude.ai/api/ws/speech_to_text/voice_stream",
+                        "wss://api.anthropic.com/api/ws/speech_to_text/voice_stream",
                         "https://api.anthropic.com/v1",
                     ),
                 Provider.ChatGpt to
@@ -92,6 +97,7 @@ class DictationServices(
                         "https://chatgpt.com/backend-api/codex",
                         "https://chatgpt.com/backend-api/transcribe",
                     ),
+                Provider.Gemini to Endpoints(AI_CODE_BASE, CLOUD_CODE_BASE),
             )
         else
             mapOf(
@@ -103,6 +109,7 @@ class DictationServices(
                         "$fake/v1",
                         "$fake/backend-api/transcribe",
                     ),
+                Provider.Gemini to Endpoints(fake, fake),
             )
 
     /**
@@ -139,23 +146,30 @@ class DictationServices(
         cancellation: Cancellation,
         onRefined: (String) -> Unit,
     ): String {
+        val tokens = token(account)
         val choice = settings.refinement(account)
+        val (model, effort) =
+            if (account == Provider.Gemini)
+                geminiModelRequest(choice.model, listedGeminiModels()).let {
+                    it.id to it.thinkingLevel
+                }
+            else choice.model to choice.effort
         val ultrafast =
             account == Provider.ChatGpt &&
                 settings.chatGptSpeed == OpenAiSpeed.Ultrafast &&
-                modelSupportsUltrafast(choice.model)
+                modelSupportsUltrafast(model)
         return refineTranscript(
                 http,
                 account.oauth,
-                token(account),
+                tokens,
                 raw,
                 refinementVocabulary(
                     settings.vocabulary,
                     context.profile,
                     settings.learnedCorrections,
                 ),
-                choice.model,
-                choice.effort,
+                model,
+                effort,
                 context,
                 endpoints.getValue(account).refinement,
                 (if (ultrafast) ultrafastAvailable else fastModeAvailable.getValue(account))
@@ -166,6 +180,12 @@ class DictationServices(
             )
             .also { store.clearSessionEnded(account.oauth) }
     }
+
+    /** The account's models, asked for when they aren't known yet; empty when it can't say. */
+    private fun listedGeminiModels(): List<GeminiModel> =
+        store.geminiModels().ifEmpty {
+            runCatching { store.refreshGeminiModels(http) }.getOrDefault(emptyList())
+        }
 
     fun cleanUp(
         selected: CleanupProvider,
@@ -181,7 +201,8 @@ class DictationServices(
         else
             when (selected) {
                 CleanupProvider.ChatGpt,
-                CleanupProvider.Claude ->
+                CleanupProvider.Claude,
+                CleanupProvider.Gemini ->
                     refineWithAccount(selected.account, raw, context, cancellation, onRefined)
             }
 
@@ -240,6 +261,21 @@ class DictationServices(
                         terms,
                         settings.spokenLanguage,
                         endpoints.getValue(Provider.ChatGpt).refinement,
+                        cancellation,
+                    )
+                }
+            }
+            SpeechProvider.Gemini -> {
+                // As for Astra.
+                token(Provider.Gemini)
+                SpeechUploadClient(context.cacheDir, events, mayWrite) { audio, cancellation, _ ->
+                    transcribeWithGemini(
+                        http,
+                        token(Provider.Gemini),
+                        audio,
+                        terms,
+                        settings.spokenLanguage,
+                        endpoints.getValue(Provider.Gemini).speech,
                         cancellation,
                     )
                 }

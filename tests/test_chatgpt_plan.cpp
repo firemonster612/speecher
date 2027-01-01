@@ -1,8 +1,13 @@
 #include "common/test_prelude.h"
+#include "common/test_auth.h"
+#include "core/ProviderReadiness.h"
 #include "providers/AstraPlanTranscriber.h"
+#include "providers/ChatGptRoute.h"
+#include "providers/CodexAppServer.h"
 #include "providers/OpenAiTranscriptRefiner.h"
 #include "providers/PreparationRunner.h"
 
+#include <QElapsedTimer>
 #include <QScopeGuard>
 
 static bool writeFakeCodexTurnScript(QFile &cli, const QByteArray &turnHandling)
@@ -44,15 +49,137 @@ for line in sys.stdin:
         && cli.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
 }
 
+static constexpr auto fakeCodexScript = R"py(#!/usr/bin/env python3
+import json
+import os
+import sys
+import time
+
+kind = os.environ["FAKE_CODEX"]
+installed = os.environ["CODEX_HOME"] == os.environ["FAKE_CODEX_HOME"]
+assert "OPENAI_API_KEY" not in os.environ and "CODEX_API_KEY" not in os.environ
+assert os.listdir(os.getcwd()) == [] or not installed
+if installed and kind == "ancient":
+    sys.exit(2)
+assert not (installed and kind == "absent")
+overrides = dict(value.split("=", 1) for flag, value in zip(sys.argv, sys.argv[1:]) if flag == "-c")
+if installed:
+    assert os.path.samefile(overrides["log_dir"][1:-1], os.getcwd())
+    with open(__file__ + ".starts", "a") as starts:
+        print("start", file=starts)
+else:
+    # Requests go where the person's own Codex sends them.
+    assert json.loads(overrides["openai_base_url"]) == "https://gateway.example/v1"
+
+def send(**message):
+    print(json.dumps(message), flush=True)
+
+for line in sys.stdin:
+    request = json.loads(line)
+    method = request["method"]
+    params = request.get("params", {})
+    if method == "initialized" or (installed and kind == "never answers"):
+        continue
+    if installed and kind == "panics" and method == "account/read":
+        sys.exit(101)
+    result = {}
+    if method == "initialize":
+        assert params["capabilities"]["experimentalApi"]
+    elif method == "account/login/start":
+        assert not installed and params["accessToken"] == "cli-token"
+        result = dict(type="chatgptAuthTokens")
+    elif method == "account/read":
+        result = dict(account=dict(type="chatgpt"))
+    elif method == "model/list":
+        hears = ["text"] if installed and kind == "deaf" else ["text", "audio"]
+        result = dict(data=[dict(model="gpt-6-luna", inputModalities=["text"]),
+                            dict(model="gpt-6.3-astra", inputModalities=hears)])
+    elif method == "thread/start":
+        assert params["ephemeral"] is True and params["approvalPolicy"] == "never"
+        assert params.get("isolatedDynamicTools", False) == installed
+        if installed:
+            assert params["environments"] == [] and params["dynamicTools"] == []
+        result = dict(thread=dict(id="thread"))
+        if installed and kind != "old":
+            result["isolatedDynamicTools"] = True
+    elif method == "turn/start":
+        audio = [item["url"] for item in params["input"] if item["type"] == "audio"]
+        assert all(url.startswith("data:audio/wav;base64,UklGR") for url in audio)
+        result = dict(turn=dict(id="turn"))
+    send(id=request["id"], result=result)
+    if method == "turn/start" and kind != "slow":
+        item = dict(id="a", type="agentMessage", phase="final_answer", text="installed" if installed else "token")
+        if installed and kind == "crashes mid-answer":
+            send(method="item/started", params=dict(threadId="thread", turnId="turn", item=item))
+            send(method="item/agentMessage/delta", params=dict(threadId="thread", turnId="turn", itemId="a", delta="inst"))
+            os.abort()
+        if installed and kind == "fails, then crashes":
+            send(method="turn/completed", params=dict(threadId="thread", turn=dict(id="turn", status="failed")))
+            time.sleep(0.5)
+            os.abort()
+        send(method="item/completed", params=dict(threadId="thread", turnId="turn", item=item))
+        send(method="turn/completed", params=dict(threadId="thread", turn=dict(id="turn", status="completed")))
+if kind == "slow":
+    time.sleep(0.3)
+    open(__file__ + ".tidied", "w").close()
+)py";
+
+// A Codex CLI that is signed in, and that kind says how it behaves. Without its
+// home it stands in for Speecher's helper, which answers turns with "token".
+struct FakeCodex {
+    explicit FakeCodex(const QByteArray &kind)
+    {
+        const QByteArray home = QFile::encodeName(dir.filePath(QStringLiteral(".codex")));
+        test::writeCodexAuth(dir.path(), QStringLiteral("cli-token"));
+        QFile config(dir.filePath(QStringLiteral(".codex/config.toml")));
+        if (config.open(QIODevice::WriteOnly)) config.write("openai_base_url = \"https://gateway.example/v1\" # ours\n");
+        QFile cli(path);
+        if (cli.open(QIODevice::WriteOnly)) cli.write(fakeCodexScript);
+        cli.close();
+        cli.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        for (const auto &[name, value] : std::initializer_list<std::pair<QByteArray, QByteArray>>{
+                 {"SPEECHER_TEST_CODEX_EXECUTABLE", QFile::encodeName(path)},
+                 {"SPEECHER_TEST_CODEX_INSTALLED", kind == "absent" ? "0" : "1"},
+                 {"CODEX_HOME", home},
+                 {"CODEX_API_KEY", "sk-unused"},
+                 {"FAKE_CODEX", kind},
+                 {"FAKE_CODEX_HOME", home}}) {
+            previous.insert(name, qgetenv(name.constData()));
+            qputenv(name.constData(), value);
+        }
+        accounts.chatGptSignIn = SignInMethod::Cli;
+    }
+    ~FakeCodex()
+    {
+        for (const auto &[name, value] : previous.asKeyValueRange()) {
+            value.isNull() ? qunsetenv(name.constData()) : qputenv(name.constData(), value);
+        }
+    }
+    int starts() const
+    {
+        QFile log(path + QStringLiteral(".starts"));
+        return log.open(QIODevice::ReadOnly) ? int(log.readAll().count('\n')) : 0;
+    }
+
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("codex"));
+    QHash<QByteArray, QByteArray> previous;
+    AccountSettings accounts;
+};
+
 class ChatGptPlanTests : public QObject {
     Q_OBJECT
 
 private slots:
-    void astraUsesWarmHelperAndIsolatesAudioTurns()
+    void initTestCase()
     {
         if (QStandardPaths::findExecutable(QStringLiteral("python3")).isEmpty()) {
             QSKIP("The fake Codex helper requires python3.");
         }
+    }
+
+    void astraUsesWarmHelperAndIsolatesAudioTurns()
+    {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         QFile cli(dir.filePath(QStringLiteral("codex")));
@@ -215,11 +342,124 @@ for line in sys.stdin:
         QCOMPARE(log(), startup + turnRequests.repeated(3) + startup);
     }
 
+    // With the Codex CLI's sign-in, cleanup and Astra speech run in the
+    // installed Codex on its own home, apart from the person's setup, when it
+    // offers the model, for speech with audio.
+    // Otherwise Speecher's helper gets the token.
+    void codexSignInChoosesWhoRunsATurn_data()
+    {
+        QTest::addColumn<QByteArray>("codex");
+        QTest::addColumn<QString>("model");
+        QTest::addColumn<bool>("warmed");
+        QTest::addColumn<QString>("ranBy");
+        QTest::newRow("offers the model") << QByteArray("current") << "gpt-6-luna" << true << "installed";
+        QTest::newRow("exits after initialize") << QByteArray("panics") << "gpt-6-luna" << false << "token";
+        QTest::newRow("never answers") << QByteArray("never answers") << "gpt-6-luna" << false << "token";
+        QTest::newRow("not warmed up") << QByteArray("current") << "gpt-6-luna" << false << "installed";
+        QTest::newRow("lacks the model") << QByteArray("current") << "gpt-9" << false << "token";
+        QTest::newRow("lacks it, warmed up") << QByteArray("current") << "gpt-9" << true << "token";
+        QTest::newRow("can't isolate a turn") << QByteArray("old") << "gpt-6-luna" << false << "token";
+        QTest::newRow("has no app server") << QByteArray("ancient") << "gpt-6-luna" << true << "token";
+        QTest::newRow("not installed") << QByteArray("absent") << "gpt-6-luna" << true << "token";
+        QTest::newRow("speech") << QByteArray("current") << "gpt-6.3-astra" << true << "installed";
+        QTest::newRow("speech, takes no audio") << QByteArray("deaf") << "gpt-6.3-astra" << true << "token";
+        QTest::newRow("speech, can't isolate a turn") << QByteArray("old") << "gpt-6.3-astra" << true << "token";
+        QTest::newRow("speech, has no app server") << QByteArray("ancient") << "gpt-6.3-astra" << true << "token";
+        QTest::newRow("speech, not installed") << QByteArray("absent") << "gpt-6.3-astra" << true << "token";
+    }
+
+    void codexSignInChoosesWhoRunsATurn()
+    {
+        QFETCH(QByteArray, codex);
+        QFETCH(QString, model);
+        QFETCH(bool, warmed);
+        QFETCH(QString, ranBy);
+        const FakeCodex fake(codex);
+        const AccountSettings &accounts = fake.accounts;
+        // One Codex, kept warm for both turns.
+        const int starts = codex == "ancient" || codex == "absent" ? 0 : 1;
+        if (model == kAstraModel) {
+            AstraPlanTranscriber speech;
+            QSignalSpy heard(&speech, &SpeechTranscriber::attemptTranscript);
+            QSignalSpy failed(&speech, &SpeechTranscriber::failed);
+            for (int turn = 1; turn <= 2; ++turn) {
+                PreparationRunner runner;
+                QSignalSpy prepared(&runner, &PreparationRunner::speechPrepared);
+                runner.prepareSpeech(speech.createPrepareJob({}, accounts), {});
+                QTRY_COMPARE(prepared.size(), 1);
+                QVERIFY(!prepared.first().first().value<std::optional<ProviderFailure>>());
+                speech.startAttempt(turn, {}, {});
+                speech.sendAudio(turn, QByteArray(320, '\1'));
+                speech.finishInput(turn);
+                QTRY_COMPARE(heard.size() + failed.size(), turn);
+                QVERIFY(failed.isEmpty());
+                QCOMPARE(heard.last().at(1).toString(), ranBy);
+            }
+            QCOMPARE(fake.starts(), starts);
+            return;
+        }
+        RefinementSettings settings;
+        settings.services.choice(providerKey(ProviderId::OpenAi)).model = model;
+        OpenAiTranscriptRefiner refiner;
+        QSignalSpy completed(&refiner, &TranscriptRefiner::completed);
+        QSignalSpy failed(&refiner, &TranscriptRefiner::failed);
+        if (warmed) {
+            // A dictation canceled while Codex starts leaves it starting.
+            QVERIFY(!refiner.createRefreshJob(settings, accounts));
+            refiner.refine(QStringLiteral("canceled"), {}, {}, settings, accounts);
+            refiner.cancel();
+            QTest::qWait(300);
+            QVERIFY(completed.isEmpty() && failed.isEmpty());
+        }
+        for (int turn = 1; turn <= 2; ++turn) {
+            refiner.refine(QStringLiteral("text"), {}, {}, settings, accounts);
+            QTRY_COMPARE_WITH_TIMEOUT(completed.size() + failed.size(), turn, CodexAppServer::requestTimeoutMs + 5000);
+            QVERIFY2(failed.isEmpty(), qPrintable(failed.value(0).value(0).value<ProviderFailure>().message));
+            QCOMPARE(completed.last().first().toString(), ranBy);
+        }
+        QCOMPARE(fake.starts(), starts);
+    }
+
+    // Codex tidies up in its home as it quits, which the UI must not wait for.
+    void cancelingATurnDoesNotWaitForCodex()
+    {
+        const FakeCodex codex("slow");
+        ChatGptRoute route;
+        QSignalSpy ready(&route, &ChatGptRoute::ready);
+        route.start(codex.accounts, QStringLiteral("gpt-6-luna"), {}, {}, {}, {});
+        QTRY_COMPARE(ready.size(), 1);
+        QElapsedTimer canceling;
+        canceling.start();
+        route.cancel();
+        QVERIFY2(canceling.elapsed() < 150, qPrintable(QString::number(canceling.elapsed())));
+        QTRY_VERIFY(QFile::exists(codex.path + QStringLiteral(".tidied")));
+    }
+
+    void failedTurnsAreNeverReplayed_data()
+    {
+        QTest::addColumn<QByteArray>("codex");
+        QTest::addColumn<int>("deltas");
+        QTest::newRow("partial answer") << QByteArray("crashes mid-answer") << 1;
+        QTest::newRow("crash after failure") << QByteArray("fails, then crashes") << 0;
+    }
+
+    void failedTurnsAreNeverReplayed()
+    {
+        QFETCH(QByteArray, codex);
+        QFETCH(int, deltas);
+        const FakeCodex fake(codex);
+        ChatGptRoute route;
+        QSignalSpy delta(&route, &ChatGptRoute::delta);
+        QSignalSpy completed(&route, &ChatGptRoute::completed);
+        QSignalSpy failed(&route, &ChatGptRoute::failed);
+        route.start(fake.accounts, QStringLiteral("gpt-6-luna"), {}, {}, {}, {});
+        QTRY_COMPARE(failed.size() + completed.size(), deltas ? 1 : 2);
+        QCOMPARE(delta.size(), deltas);
+        QVERIFY(completed.isEmpty());
+    }
+
     void chatGptPlanSendsScreenLearningFrames()
     {
-        if (QStandardPaths::findExecutable(QStringLiteral("python3")).isEmpty()) {
-            QSKIP("The fake Codex helper requires python3.");
-        }
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         QFile cli(dir.filePath(QStringLiteral("codex")));
@@ -256,12 +496,11 @@ for line in sys.stdin:
         QStandardPaths::setTestModeEnabled(true);
         QVERIFY(QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/astra-speech"));
 
-        OpenAiTranscriptRefiner refiner(nullptr);
+        OpenAiTranscriptRefiner refiner;
         QSignalSpy completed(&refiner, &TranscriptRefiner::completed);
         QSignalSpy failed(&refiner, &TranscriptRefiner::failed);
         QSignalSpy delta(&refiner, &TranscriptRefiner::delta);
         AccountSettings accounts;
-        accounts.openAiAuthMode = OpenAiAuthMode::ChatGpt;
         RefinementContext context;
         context.learningFrames = {"first", "middle", "last"};
         context.customSystemPrompt = QStringLiteral("Unused cleanup instruction");
@@ -313,9 +552,6 @@ for line in sys.stdin:
         QFETCH(ProviderFailureKind, kind);
         QFETCH(int, httpStatus);
 
-        if (QStandardPaths::findExecutable(QStringLiteral("python3")).isEmpty()) {
-            QSKIP("The fake Codex helper requires python3.");
-        }
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         QFile cli(dir.filePath(QStringLiteral("codex")));

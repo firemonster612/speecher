@@ -153,10 +153,10 @@ inline QString readFile(const QString &path)
 }
 
 // A suite whose speech provider, claude, answers from m_script and whose
-// refiner, openai, notes what it was asked.
+// refiners, openai and gemini-ai, note what they were asked.
 class TranscriptionSuite : public QObject {
 protected:
-    // Clears the settings and starts over with those two providers.
+    // Clears the settings and starts over with those providers.
     void resetProviders()
     {
         SettingsStore().raw().clear();
@@ -170,18 +170,19 @@ protected:
         m_refinedWith.clear();
         m_refinedVocabulary.clear();
         m_refinedLanguage.clear();
-        m_registry->registerRefinementProvider({QStringLiteral("openai"), QStringLiteral("Fake")},
-                                               [this](QObject *parent) {
-                                                   auto *refiner = new FakeRefiner(parent);
-                                                   connect(refiner, &TranscriptRefiner::completed, this, [this, refiner] {
-                                                       m_refinedWith = {refiner->lastStyle, refiner->lastTone};
-                                                       m_refinedVocabulary = refiner->lastVocabulary;
-                                                       m_refinedLanguage = refiner->lastContext.spokenLanguage;
-                                                   });
-                                                   refiner->autoComplete = true;
-                                                   refiner->autoCompleteText = QStringLiteral("Heard it.");
-                                                   return refiner;
-                                               });
+        for (const char *id : {"openai", "gemini-ai"}) {
+            m_registry->registerRefinementProvider({QLatin1String(id), QStringLiteral("Fake")}, [this](QObject *parent) {
+                auto *refiner = new FakeRefiner(parent);
+                connect(refiner, &TranscriptRefiner::completed, this, [this, refiner] {
+                    m_refinedWith = {refiner->lastStyle, refiner->lastTone};
+                    m_refinedVocabulary = refiner->lastVocabulary;
+                    m_refinedLanguage = refiner->lastContext.spokenLanguage;
+                });
+                refiner->autoComplete = true;
+                refiner->autoCompleteText = QStringLiteral("Heard it.");
+                return refiner;
+            });
+        }
     }
 
     // A batch that hears with service and refines nothing, under the Other

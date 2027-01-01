@@ -100,7 +100,7 @@ T.Popup {
         }
     }
 
-    // A sign-in through CLI Proxy API brings the rows both services share.
+    // A sign-in through CLI Proxy API brings the row the services share.
     Component {
         id: signIn
         Column {
@@ -109,11 +109,10 @@ T.Popup {
                 id: signInCard
                 width: parent.width
                 serviceId: sheet.group.account
-                fixRole: sheet.role
             }
             Reveal {
                 open: signInCard.cliproxy
-                CliproxySection { serverOnly: signInCard.gemini }
+                CliproxySection {}
             }
         }
     }

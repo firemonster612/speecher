@@ -65,12 +65,7 @@ QString joinedWithAnd(const QStringList &items)
 bool rejectedSignIn(const ProviderAttemptIssue &issue)
 {
     if (issue.kind != ProviderFailureKind::Authentication) return false;
-    // Only Antigravity checks the login during preparation. Gemini key
-    // rejections come from the HTTP request itself.
-    if (parseProviderId(issue.providerId) == ProviderId::Gemini) {
-        return issue.stage == Stage::Prepare;
-    }
-    return providerSignsIn(issue.providerId);
+    return parseProviderId(issue.providerId) == ProviderId::Gemini || providerSignsIn(issue.providerId);
 }
 
 QString shortfallSentence(const QList<ProviderAttemptIssue> &issues, const ProviderLabels &labels)
@@ -97,7 +92,8 @@ QStringList signInSentences(const QList<ProviderAttemptIssue> &issues, const Pro
     QStringList sentences;
     for (const ProviderAttemptIssue &issue : issues) {
         if (!rejectedSignIn(issue)) continue;
-        const QString sentence = parseProviderId(issue.providerId) == ProviderId::Gemini
+        // Gemini's preparation says how its Sign-in Method signs in.
+        const QString sentence = parseProviderId(issue.providerId) == ProviderId::Gemini && issue.stage == Stage::Prepare
             ? issue.message
             : QStringLiteral("Your %1 sign-in has expired.").arg(signInName(issue.providerId, labels(issue.role, issue.providerId)));
         if (!sentences.contains(sentence)) {

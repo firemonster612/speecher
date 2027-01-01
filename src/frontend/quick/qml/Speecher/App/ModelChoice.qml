@@ -5,8 +5,8 @@ import Speecher.Backend
 import Speecher.Wording
 
 // Saves Service Orders on Models and in setup. Use puts the chosen model
-// first and the old first leaves the order. Choosing Gemini or Astra also
-// puts that model first for cleanup. Undo restores the orders that changed.
+// first and the old first leaves the order. Choosing Astra or a Gemini model
+// for speech also puts it first for cleanup. Undo restores the orders that changed.
 //
 // A choice that can't run yet (a Local Model or Quick cleanup to download,
 // a cleanup model for Ollama to pull, a sign-in to check) waits in pending, one per job: the
@@ -43,12 +43,12 @@ QtObject {
     function _snapshot(role, changesGemini) {
         const entries = _entries(role)
         if (changesGemini && !entries.some(e => e.service === "gemini-ai"))
-            entries.push({ service: "gemini-ai", model: ModelText.entryModel(role, "gemini-ai"), inactive: true })
+            entries.push({ service: "gemini-ai", model: ModelText.savedModel(role, "gemini-ai"), inactive: true })
         return entries
     }
     function _pair() {
         const first = ModelText.mainSpeech
-        return ModelText.pairedRefiner(first, ModelText.entryModel("speech", first))
+        return ModelText.pairedRefiner(first, ModelText.savedModel("speech", first))
     }
     // Only a switch to a different speech model pairs the orders.
     function saveOrder(role, entries, localModel) {

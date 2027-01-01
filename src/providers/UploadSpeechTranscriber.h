@@ -7,6 +7,7 @@
 #include <QPointer>
 #include <QTimer>
 
+#include <limits>
 #include <optional>
 
 class QHttpMultiPart;
@@ -78,6 +79,11 @@ protected:
     // The text of an answer that isn't streamed, empty for silence, or
     // nothing when it holds no transcript.
     virtual std::optional<QString> transcript(const QByteArray &body) const = 0;
+    // The most audio one request takes. A longer dictation goes in several,
+    // one after another, cut at its pauses.
+    virtual qsizetype longestUploadBytes() const { return std::numeric_limits<qsizetype>::max(); }
+    // What a failed request means where the service's statuses differ.
+    virtual ProviderFailure classified(ProviderFailure failure) const { return failure; }
 
     // A provider with its own streaming transport still uses this queue.
     virtual void postAudio(const QByteArray &pcm, const QString &context);
@@ -116,6 +122,10 @@ private:
     QList<QByteArray> m_utterances;
     // The end of the text the attempt's utterances have had so far.
     QString m_heardTail;
+    // What is left of a dictation too long for one request, and the text so
+    // far.
+    QList<QByteArray> m_pieces;
+    QString m_piecesText;
     QByteArray m_sseBuffer;
     QString m_streamedText;
     QString m_doneText;

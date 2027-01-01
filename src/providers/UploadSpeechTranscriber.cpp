@@ -1,6 +1,7 @@
 #include "providers/UploadSpeechTranscriber.h"
 
 #include "core/WordSpacing.h"
+#include "providers/AudioPieces.h"
 #include "providers/ProviderFailureClassification.h"
 #include "providers/ServerSentEvents.h"
 #include "providers/SpeechAudio.h"
@@ -57,6 +58,24 @@ QString spacedSegment(const QString &text, const QString &segment)
 SpeechFailure finalizeFailure(quint64 attemptId, const ProviderFailure &failure)
 {
     return {attemptId, failure.message, false, SpeechPhase::Finalize, failure.kind, failure.httpStatus};
+}
+
+// pcm in runs no longer than longest, each ending at a pause.
+QList<QByteArray> cutAtPauses(const QByteArray &pcm, qsizetype longest)
+{
+    QList<QByteArray> runs;
+    AudioPieces pieces;
+    qsizetype start = 0;
+    for (qsizetype at = 0; at < pcm.size();) {
+        const qsizetype end = at + pieces.fit(QByteArrayView(pcm).sliced(at)).bytes;
+        if (end - start > longest && at > start) {
+            runs.append(pcm.sliced(start, at - start));
+            start = at;
+        }
+        at = end;
+    }
+    runs.append(pcm.sliced(start));
+    return runs;
 }
 
 // The last promptTailChars of text, from the start of a word where it has
@@ -151,6 +170,8 @@ void UploadSpeechTranscriber::startAttempt(quint64 attemptId, const SpeechSettin
     m_utteranceOpen = false;
     m_utterances.clear();
     m_heardTail.clear();
+    m_pieces.clear();
+    m_piecesText.clear();
     // There is no stream to open: the audio waits here for the upload, so
     // all of it reaches the server.
     emit attemptConnected(attemptId);
@@ -187,7 +208,8 @@ void UploadSpeechTranscriber::finishInput(quint64 attemptId)
         emit attemptCompleted(attemptId);
         return;
     }
-    postAudio(std::exchange(m_pcm, {}), {});
+    m_pieces = cutAtPauses(std::exchange(m_pcm, {}), longestUploadBytes());
+    postAudio(m_pieces.takeFirst(), {});
 }
 
 void UploadSpeechTranscriber::beginUtterance(quint64 attemptId)
@@ -329,7 +351,7 @@ void UploadSpeechTranscriber::finishReply(QNetworkReply *reply, quint64 attemptI
                               reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()}
             : !m_timeoutReason.isEmpty()
             ? ProviderFailure{ProviderFailureKind::Timeout, prefix + m_timeoutReason}
-            : replyFailure(*reply, prefix + serverErrorMessage(body, reply->errorString()));
+            : classified(replyFailure(*reply, prefix + serverErrorMessage(body, reply->errorString())));
         // Text the stream already produced is the dictation, cut short: keep
         // what arrived, for where nobody hears the audio again.
         const QString kept = m_streaming ? m_streamedText.trimmed() : QString();
@@ -394,8 +416,13 @@ void UploadSpeechTranscriber::acceptTranscript(const QString &text)
         uploadNextUtterance();
         return;
     }
-    if (!trimmed.isEmpty()) {
-        emit attemptTranscript(attemptId, trimmed);
+    m_piecesText += spacedSegment(m_piecesText, trimmed);
+    if (!m_pieces.isEmpty()) {
+        postAudio(m_pieces.takeFirst(), promptTail(m_piecesText));
+        return;
+    }
+    if (!m_piecesText.isEmpty()) {
+        emit attemptTranscript(attemptId, m_piecesText);
     }
     emit attemptCompleted(attemptId);
 }
@@ -417,6 +444,7 @@ void UploadSpeechTranscriber::cancelAttempt(quint64 attemptId)
     }
     m_pcm.clear();
     m_utterances.clear();
+    m_pieces.clear();
     m_inactivityTimer.stop();
     m_deadlineTimer.stop();
     if (QNetworkReply *reply = m_reply) {

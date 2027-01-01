@@ -20,7 +20,8 @@ struct ServiceChoice {
     QString service{};
     // The model it runs: a Local Model id, a Local Runner's or a server's
     // model name, a Gemini, OpenAI or Anthropic model. Claude Voice and ChatGPT
-    // dictation have none to choose.
+    // dictation have none to choose, and Gemini speech without one runs
+    // Antigravity's own transcription.
     QString model{};
     // Speech, for every entry but the first, which listens for the Spoken
     // Language: the language this one listens for. Empty takes the rule
@@ -30,7 +31,7 @@ struct ServiceChoice {
     // Local Runners and OpenAI-compatible Servers ("none" to "high").
     QString effort{};
     // Astra speech ("standard" or "fast"), refinement on ChatGPT ("standard", "fast" or "ultrafast", see
-    // effectiveOpenAiSpeed) and Claude ("standard" or "fast").
+    // effectiveOpenAiSpeed) and Claude ("standard" or "fast", which Claude Code ignores).
     QString speed{};
 
     bool operator==(const ServiceChoice &other) const = default;
@@ -62,9 +63,9 @@ struct ServiceOrder {
 ServiceChoice mergedServiceChoice(const ServiceChoice &base, const ServiceChoice &over);
 
 inline const QString kGeminiModel = QStringLiteral("gemini-helium");
-QString geminiModel(const ServiceOrder &services);
+// The Gemini model that cleans up.
+QString geminiModel(const ServiceOrder &refinement);
 
-// New installs use the same Gemini model for speech and cleanup.
 ServiceOrder defaultSpeechServices();
 ServiceOrder defaultRefinementServices();
 

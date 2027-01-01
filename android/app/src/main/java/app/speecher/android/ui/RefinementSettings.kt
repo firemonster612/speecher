@@ -41,6 +41,7 @@ import app.speecher.android.provider.refinementEfforts
 import app.speecher.android.provider.refinementModels
 import app.speecher.android.provider.resolveSignedIn
 import app.speecher.android.settings.SpeecherSettings
+import app.speecher.protocol.GeminiModel
 import app.speecher.protocol.modelRefusesNoEffort
 import app.speecher.protocol.modelSupportsFastMode
 import app.speecher.protocol.modelSupportsUltrafast
@@ -54,6 +55,7 @@ fun CleanupPage(
     onChange: (SpeecherSettings) -> Unit,
     onSignIn: (Provider) -> Unit,
     onBack: () -> Unit,
+    geminiModels: List<GeminiModel> = emptyList(),
 ) {
     val provider = resolveSignedIn(settings.refinementProvider.account, signedIn)
     SpeecherScreen("Cleanup model", onBack) {
@@ -74,7 +76,7 @@ fun CleanupPage(
             provider,
             animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         ) { shown ->
-            RowGroup { ModelRows(shown, settings, onChange) }
+            RowGroup { ModelRows(shown, settings, geminiModels, onChange) }
         }
     }
 }
@@ -84,14 +86,23 @@ fun CleanupPage(
 private fun ColumnScope.ModelRows(
     provider: Provider,
     settings: SpeecherSettings,
+    geminiModels: List<GeminiModel>,
     onChange: (SpeecherSettings) -> Unit,
 ) {
     val choice = settings.refinement(provider)
+    val models = provider.refinementModels(geminiModels)
+    val used = settings.refinementModel(provider, geminiModels)
     FormRow {
-        ModelField(provider.refinementModels, choice.model, provider.defaultRefinement.model) {
+        ModelField(
+            models,
+            choice.model,
+            provider.defaultRefinement.model,
+            shown = models[used] ?: used,
+        ) {
             onChange(settings.withRefinement(provider, choice.copy(model = it)))
         }
     }
+    if (provider == Provider.Gemini) return
     val refusesNone = provider == Provider.ChatGpt && modelRefusesNoEffort(choice.model)
     DropdownRow(
         "Thinking",
@@ -149,7 +160,7 @@ private fun ColumnScope.ModelRows(
  * A model picked from [models] (id to name), or any other id typed after "Other model ID", as the
  * desktop's editable combo allows. Picking never opens the keyboard: the keyboard shrinks the
  * window and moves the menu out from under the finger. Without [models] the field is plain text. A
- * cleared field saves [default] and shows it once the field is left.
+ * cleared field saves [default] and shows it once the field is left. [shown] names the saved model.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -158,9 +169,9 @@ internal fun ModelField(
     model: String,
     default: String,
     hint: String = "Select a model or type another model ID.",
+    shown: String = models[model] ?: model,
     onChange: (String) -> Unit,
 ) {
-    val saved = models[model] ?: model
     // What the user is typing and the model it is for, or null while the field shows the saved
     // model. A model saved from elsewhere, such as a connection test's pick, ends the typing.
     var draft by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -180,7 +191,7 @@ internal fun ModelField(
     }
     ExposedDropdownMenuBox(expanded && !typing, { expanded = it }) {
         OutlinedTextField(
-            typed ?: saved,
+            typed ?: shown,
             ::edit,
             Modifier.fillMaxWidth()
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, !typing)

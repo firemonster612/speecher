@@ -435,7 +435,7 @@ private slots:
         settings.edit([&](AppSettings &draft) {
             draft.refinement.enabled = false;
             draft.speech.services.order = {QStringLiteral("codex")};
-            draft.accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
+            draft.accounts.chatGptSignIn = SignInMethod::Cliproxy;
             draft.accounts.cliproxyOauthDirConfigured = credentials.path();
             draft.speech.codexFinalRetranscribe = retranscribe;
             return true;
@@ -548,9 +548,8 @@ private slots:
 
         const SpeechSettings speech;
         AccountSettings accounts;
-        accounts.anthropicAuthMode = AnthropicAuthMode::Cliproxy;
-        accounts.openAiAuthMode = OpenAiAuthMode::Env;
-        accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
+        accounts.claudeSignIn = SignInMethod::Cliproxy;
+        accounts.chatGptSignIn = SignInMethod::Cliproxy;
         accounts.cliproxyOauthDir = dir.path();
 
         CodexSpeechTranscriber codex;

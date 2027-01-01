@@ -78,8 +78,8 @@ Column {
         : profile.refinement || (runMode ? inherited.refinement : ModelText.mainRefiner))
     readonly property string effectiveSpeechModel: (!speechSkipped && profile.speechModel) || ModelText.entryModel("speech", speech.id)
     readonly property bool onePass: !runMode && ModelText.onePass(
-        speech.id, effectiveSpeechModel,
-        refiner.id, profile.refinementModel || ModelText.entryModel("refinement", refiner.id))
+        speech.id, (!speechSkipped && profile.speechModel) || ModelText.savedModel("speech", speech.id),
+        refiner.id, profile.refinementModel || ModelText.savedModel("refinement", refiner.id))
     readonly property bool refinerOff: refiner.id === "none"
     // Where a service the profile or run leaves alone comes from, and what
     // it is there: a view of Models, or in run mode the run's place.

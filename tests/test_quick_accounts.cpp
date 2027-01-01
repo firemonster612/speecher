@@ -9,7 +9,6 @@
 #include "common/test_doubles.h"
 #include "common/test_http.h"
 #include "common/test_local_setup.h"
-#include "core/EndpointSettings.h"
 #include "core/SecretStore.h"
 #include "core/SettingsStore.h"
 #include "core/settings/SettingsKeys.h"
@@ -96,7 +95,7 @@ struct SecretRowWindow {
     QQuickItem *clear = nullptr;
 };
 
-SecretRowWindow showSecretRow(QQmlEngine &engine, const QString &rowId = QStringLiteral("cliproxyApiKey"))
+SecretRowWindow showSecretRow(QQmlEngine &engine, const QString &rowId = QStringLiteral("refinementEndpointApiKey"))
 {
     QQmlComponent component(&engine);
     component.setData(R"(
@@ -138,16 +137,15 @@ QString useExpiredCodexAccount(const QString &directory)
     }
     const bool saved = SettingsStore().edit([&](AppSettings &draft) {
         draft.accounts.cliproxyOauthDirConfigured = directory;
-        draft.accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy;
-        draft.accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
+        draft.accounts.chatGptSignIn = SignInMethod::Cliproxy;
         draft.accounts.openAiCliproxyAccount = fileName;
         return true;
     });
     return saved ? fileName : QString();
 }
 
-const char *const proxyKeyFallbackWarning =
-    "keyring unavailable, keeping cliproxy-api-key in the settings file: Keyring write denied";
+const char *const keyFallbackWarning =
+    "keyring unavailable, keeping refinement-endpoint-key in the settings file: Keyring write denied";
 
 } // namespace
 
@@ -175,8 +173,6 @@ private slots:
         // missing one would, the settings file holds what may fall back
         // there, and reads fail at once, so none is left waiting on this
         // thread when an Accounts goes.
-        m_openAiKey = qgetenv("OPENAI_API_KEY");
-        qunsetenv("OPENAI_API_KEY");
     }
 
     void cleanup()
@@ -184,55 +180,124 @@ private slots:
         qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
         qunsetenv("SPEECHER_TEST_CODEX_EXECUTABLE");
         qunsetenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL");
-        if (!m_openAiKey.isEmpty()) {
-            qputenv("OPENAI_API_KEY", m_openAiKey);
-        }
+    }
+
+    // Each Sign-in Method says how to sign in, and its account once it is.
+    void choosingHowGeminiSignsInChecksThatSignIn()
+    {
+        const QString id = QStringLiteral("gemini-ai");
+        const QString mode = QStringLiteral("geminiSignIn");
+        QTemporaryDir dir;
+        const QString file = QStringLiteral("antigravity-a.json");
+        QVERIFY(writeCliProxyAccount(dir.path(), file, QStringLiteral("antigravity"), QStringLiteral("token"),
+                                     QDateTime::currentDateTimeUtc().addSecs(7200)));
+        // Nothing answers here, so the account's models stay unlisted.
+        qputenv("SPEECHER_CLOUD_CODE_URL", "http://127.0.0.1:1");
+        const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_CLOUD_CODE_URL"); });
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(mode, QStringLiteral("speecher"));
+        settings.set(QStringLiteral("cliproxyOauthDir"), dir.path());
+        QuickModels models(&controller, &settings);
+        QuickAccounts accounts(&controller);
+        QCOMPARE(QuickAccounts::create(nullptr, nullptr), &accounts);
+        const auto detail = [&] { return service(accounts, id).value(QStringLiteral("detail")).toString(); };
+        QTRY_COMPARE(serviceState(accounts, id), QStringLiteral("missing"));
+        QCOMPARE(detail(), QString());
+
+        settings.set(mode, QStringLiteral("cli"));
+        QVERIFY(entry(models.speechServices(), id).value("signInChecking").toBool());
+        QVERIFY(entry(models.refinementProviders(), id).value("signInChecking").toBool());
+        QTRY_COMPARE(detail(), QStringLiteral("Run agy login to sign in to Gemini."));
+        QCOMPARE(notedSignIns(controller).value(id), false);
+        QCOMPARE(entry(models.speechServices(), id).value("problem").toString(),
+                 QStringLiteral("Run agy login to sign in to Gemini."));
+
+        settings.set(mode, QStringLiteral("cliproxy"));
+        QTRY_COMPARE(serviceState(accounts, id), QStringLiteral("signedIn"));
+        QCOMPARE(notedSignIns(controller).value(id), true);
+        QTRY_VERIFY(!accounts.cliproxyAccounts().isEmpty());
+        QCOMPARE(accounts.cliproxyAccounts().first().toMap().value("type").toString(), QStringLiteral("antigravity"));
+        settings.set(QStringLiteral("geminiCliproxyAccount"), QStringLiteral("gone.json"));
+        QTRY_COMPARE(serviceState(accounts, id), QStringLiteral("missing"));
     }
 
 #ifdef Q_OS_UNIX
-    void geminiChecksTheCliIndependentlyOfTheProxyKey()
+    // An Antigravity CLI set up with an API key has no login for Google to
+    // list models by.
+    void anApiKeyAntigravityCliListsItsOwnModels()
     {
         const QString id = QStringLiteral("gemini-ai");
-        const QString mode = QStringLiteral("geminiAuthMode");
         QTemporaryDir dir;
-        const QString cli = dir.filePath(QStringLiteral("agy"));
-        const auto status = [&](int code) {
-            return !writeFakeClaudeScript(cli, QStringLiteral("test \"$*\" = 'login --status' || exit 3\nexit %1\n").arg(code)).isEmpty();
-        };
-        QVERIFY(status(2));
-        constexpr auto variable = "SPEECHER_TEST_ANTIGRAVITY_EXECUTABLE";
-        const QByteArray previous = qgetenv(variable);
-        const auto restore = qScopeGuard([&] { previous.isNull() ? qunsetenv(variable) : qputenv(variable, previous); });
-        qputenv(variable, QFile::encodeName(cli));
-        SettingsStore().raw().setValue(SettingsKeys::CliproxyApiKey, QStringLiteral("test-key"));
+        const QString agy = writeFakeClaudeScript(dir.filePath(QStringLiteral("agy")), QStringLiteral(R"sh(
+read -r line; echo '{"jsonrpc":"2.0","id":1,"result":{"agentCapabilities":{"promptCapabilities":{"audio":true}}}}'
+read -r line; echo '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1","models":{"availableModels":[{"modelId":"gemini-4-neon-low","name":"Gemini 4 Neon (Low)"},{"modelId":"gemini-4-argon-high","name":"Gemini 4 Argon (High)"}],"currentModelId":"gemini-4-argon-high"}}}'
+read -r line
+)sh"));
+        qputenv("SPEECHER_TEST_ANTIGRAVITY_EXECUTABLE", QFile::encodeName(agy));
+        qputenv("SPEECHER_TEST_ANTIGRAVITY_INSTALLED", "1");
+        const auto restore = qScopeGuard([] {
+            qunsetenv("SPEECHER_TEST_ANTIGRAVITY_EXECUTABLE");
+            qputenv("SPEECHER_TEST_ANTIGRAVITY_INSTALLED", "0");
+        });
         ApplicationController controller(true);
         QuickSettings settings(&controller);
-        settings.set(QStringLiteral("cliproxyBaseUrl"), QStringLiteral("http://localhost:8317"));
-        settings.set(mode, QStringLiteral("cliproxy"));
+        settings.set(QStringLiteral("geminiSignIn"), QStringLiteral("cli"));
         QuickModels models(&controller, &settings);
         QuickAccounts accounts(&controller);
         QCOMPARE(QuickAccounts::create(nullptr, nullptr), &accounts);
         QTRY_COMPARE(serviceState(accounts, id), QStringLiteral("signedIn"));
-
-        settings.set(mode, QStringLiteral("antigravity"));
-        const auto speech = [&] { return entry(models.speechServices(), id); };
-        const auto cleanup = [&] { return entry(models.refinementProviders(), id); };
-        QVERIFY(speech().value("signInChecking").toBool());
-        QVERIFY(cleanup().value("signInChecking").toBool());
-        QTRY_VERIFY(checked(accounts));
-        QVERIFY(!notedSignIns(controller).contains(id));
-        QVERIFY(!speech().value("signInCheckFailure").toString().isEmpty());
-        QCOMPARE(cleanup().value("signInCheckFailure"), speech().value("signInCheckFailure"));
-        for (int code : {0, 1, 2}) {
-            QVERIFY(status(code));
-            accounts.recheck(id);
-            QTRY_VERIFY(checked(accounts));
-            const auto noted = notedSignIns(controller);
-            QCOMPARE(noted.contains(id), code != 2);
-            if (code != 2) QCOMPARE(noted.value(id), code == 0);
-        }
+        QCOMPARE(notedSignIns(controller).value(id), true);
+        // Only those, its own default first, which also runs what was saved.
+        const QVariantList offered{QVariantMap{{"id", "gemini-4-argon-high"}, {"label", "Gemini 4 Argon (High)"}},
+                                   QVariantMap{{"id", "gemini-4-neon-low"}, {"label", "Gemini 4 Neon (Low)"}}};
+        QCOMPARE(models.geminiModels(), offered);
+        QCOMPARE(models.geminiSpeechModels(), offered);
+        QVERIFY(!models.geminiTranscribes());
+        QCOMPARE(entry(models.speechServices(), id).value("runs").toString(), QStringLiteral("gemini-4-argon-high"));
+        QCOMPARE(entry(models.refinementProviders(), id).value("runs").toString(), QStringLiteral("gemini-4-argon-high"));
+        QCOMPARE(entry(models.refinementProviders(), id).value("model").toString(), QStringLiteral("gemini-helium"));
     }
 #endif
+
+    // A token Google turned down during a dictation looks fine on disk, so
+    // only asking Google shows it.
+    void aGeminiSignInGoogleTurnsDownIsSignedOut()
+    {
+        const QString id = QStringLiteral("gemini-ai");
+        QTemporaryDir dir;
+        QVERIFY(writeCliProxyAccount(dir.path(), QStringLiteral("antigravity-a.json"), QStringLiteral("antigravity"),
+                                     QStringLiteral("token"), QDateTime::currentDateTimeUtc().addSecs(7200)));
+        FakeServer google;
+        google.route("POST /v1internal:loadCodeAssist",
+                     httpResponse("200 OK", "application/json", R"({"cloudaicompanionProject":"turned-down"})"));
+        google.route("POST /v1internal:fetchAvailableModels",
+                     httpResponse("200 OK", "application/json", R"({"models":{"gemini-a":{"displayName":"Gemini A"}}})"));
+        google.route("POST /v1internal:fetchAvailableModels", httpResponse("401 Unauthorized", "application/json", "{}"));
+        qputenv("SPEECHER_CLOUD_CODE_URL", google.origin().toUtf8());
+        const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_CLOUD_CODE_URL"); });
+        ApplicationController controller(true);
+        controller.settings()->edit([&dir](AppSettings &draft) {
+            draft.accounts.geminiSignIn = SignInMethod::Cliproxy;
+            draft.accounts.cliproxyOauthDirConfigured = dir.path();
+            return true;
+        });
+        QuickAccounts accounts(&controller);
+        QCOMPARE(QuickAccounts::create(nullptr, nullptr), &accounts);
+        QTRY_COMPARE(controller.accounts()->geminiModels().size(), 1);
+        QCOMPARE(serviceState(accounts, id), QStringLiteral("signedIn"));
+
+        controller.accounts()->observeSignIn(id, false);
+        QCOMPARE(notedSignIns(controller).value(id, true), false);
+        QTRY_COMPARE(serviceState(accounts, id), QStringLiteral("missing"));
+        QCOMPARE(notedSignIns(controller).value(id, true), false);
+
+        // So does checking again, which reads the same token.
+        controller.accounts()->recheck(SignInService::Gemini);
+        QTRY_COMPARE(google.requests.size(), 4);
+        QTRY_COMPARE(serviceState(accounts, id), QStringLiteral("missing"));
+        QCOMPARE(notedSignIns(controller).value(id, true), false);
+    }
 
     void servicesAndAccountFilesComeFromCore()
     {
@@ -253,9 +318,8 @@ private slots:
         SettingsStore *store = controller.settings();
         store->edit([&](AppSettings &draft) {
             draft.accounts.cliproxyOauthDirConfigured = dir.path();
-            draft.accounts.openAiAuthMode = OpenAiAuthMode::Env;
             draft.accounts.openAiCliproxyAccount = QStringLiteral("codex-gone@example.com.json");
-            draft.accounts.anthropicAuthMode = AnthropicAuthMode::Cliproxy;
+            draft.accounts.claudeSignIn = SignInMethod::Cliproxy;
             draft.accounts.anthropicCliproxyAccount = QStringLiteral("claude-a@example.com.json");
             return true;
         });
@@ -269,9 +333,8 @@ private slots:
 
         const QVariantMap openAi = service(accounts, QStringLiteral("openai"));
         QCOMPARE(openAi.value(QStringLiteral("state")).toString(), QStringLiteral("missing"));
-        QCOMPARE(openAi.value(QStringLiteral("detail")).toString(), QStringLiteral("OPENAI_API_KEY not found"));
         const QVariantMap anthropic = service(accounts, QStringLiteral("anthropic"));
-        QCOMPARE(anthropic.value(QStringLiteral("state")).toString(), QStringLiteral("missing"));
+        QCOMPARE(anthropic.value(QStringLiteral("state")).toString(), QStringLiteral("signedIn"));
         QCOMPARE(anthropic.value(QStringLiteral("directory")).toString(), QString());
         const QVariantMap cliproxy = service(accounts, QStringLiteral("cliproxy"));
         QCOMPARE(cliproxy.value(QStringLiteral("state")).toString(), QStringLiteral("signedIn"));
@@ -279,15 +342,14 @@ private slots:
         QCOMPARE(cliproxy.value(QStringLiteral("detail")).toString(), QString());
         QCOMPARE(cliproxy.value(QStringLiteral("directory")).toString(), dir.path());
 
-        // What was found definitely reaches fallbacks and `speecher
-        // providers`; an expired sign-in, which dictation may renew, does
-        // not. Checking renews nothing, so the speech sign-ins wait for
-        // setup, a renewal or a dictation.
+        // What was found reaches fallbacks and `speecher providers`. Claude
+        // Voice and cleanup share a sign-in, and an expired token that
+        // dictation can renew counts as one.
         const QHash<QString, bool> noted = notedSignIns(controller);
         QCOMPARE(noted.value(QStringLiteral("openai"), true), false);
-        QCOMPARE(noted.value(QStringLiteral("anthropic"), true), false);
+        QCOMPARE(noted.value(QStringLiteral("anthropic")), true);
+        QCOMPARE(noted.value(QStringLiteral("claude")), true);
         QVERIFY(!noted.contains(QStringLiteral("codex")));
-        QVERIFY(!noted.contains(QStringLiteral("claude")));
 
         const QVariantList files = accounts.cliproxyAccounts();
         QCOMPARE(files.size(), 5);
@@ -309,10 +371,6 @@ private slots:
     void theDaemonChecksSignInsWithoutTheUi()
     {
         ApplicationController controller(true);
-        controller.settings()->edit([](AppSettings &draft) {
-            draft.accounts.openAiAuthMode = OpenAiAuthMode::Env;
-            return true;
-        });
         Accounts *accounts = controller.accounts();
         accounts->start();
         QTRY_VERIFY(accounts->signIn(SignInService::OpenAi));
@@ -326,7 +384,7 @@ private slots:
     {
         ApplicationController controller(true);
         controller.settings()->edit([](AppSettings &draft) {
-            draft.accounts.openAiAuthMode = OpenAiAuthMode::Env;
+            draft.accounts.claudeSignIn = SignInMethod::Cliproxy;
             return true;
         });
         QuickSettings settings(&controller);
@@ -337,41 +395,12 @@ private slots:
         QQmlEngine engine;
         QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/pages/services/ServiceCard.qml")));
         const std::unique_ptr<QObject> card(
-            component.createWithInitialProperties({{QStringLiteral("serviceId"), QStringLiteral("openai")}}));
+            component.createWithInitialProperties({{QStringLiteral("serviceId"), QStringLiteral("anthropic")}}));
         QVERIFY2(card, qPrintable(component.errorString()));
         const auto shown = [&card] { return card->property("service").toMap().value(QStringLiteral("state")); };
 
         QCOMPARE(shown(), QVariant(QStringLiteral("checking")));
         QTRY_COMPARE(shown(), QVariant(QStringLiteral("missing")));
-    }
-
-    // A missing ChatGPT plan sign-in gets the card's own fix; an
-    // API key from the environment keeps core's line, which names the key.
-    void aServiceCardWordsItsSignInSource()
-    {
-        ApplicationController controller(true);
-        QuickSettings settings(&controller);
-        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("env"));
-        // The card asks Library which services the profiles use.
-        const QuickLibrary::ControllerScope library(&controller);
-        QuickModels models(&controller, &settings);
-        QuickAccounts accounts(&controller);
-        QQmlEngine engine;
-        QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/pages/services/ServiceCard.qml")));
-        const std::unique_ptr<QObject> card(
-            component.createWithInitialProperties({{QStringLiteral("serviceId"), QStringLiteral("openai")}}));
-        QVERIFY2(card, qPrintable(component.errorString()));
-        const auto state = [&card] { return card->property("service").toMap().value(QStringLiteral("state")).toString(); };
-        const QString chatGptFix = QStringLiteral("Sign in with ChatGPT or choose an API key for text cleanup.");
-
-        QTRY_COMPARE(state(), QStringLiteral("missing"));
-        QCOMPARE(card->property("detail").toString(),
-                 card->property("service").toMap().value(QStringLiteral("detail")).toString());
-        QVERIFY(card->property("detail").toString() != chatGptFix);
-
-        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("chatgpt"));
-        QTRY_COMPARE(state(), QStringLiteral("missing"));
-        QCOMPARE(card->property("detail").toString(), chatGptFix);
     }
 
     // A service is in use while the settings sign in through it, a writing
@@ -405,29 +434,10 @@ private slots:
         QVERIFY(inUse());
     }
 
-    // A refinement service's status waits for Accounts' first answer, then
-    // says how to sign in.
+    // A refinement service's status waits for its first check, then says how
+    // to sign in. ChatGPT cleanup uses the one ChatGPT sign-in, here a CLI
+    // Proxy API account whose token has run out and won't renew.
     void aRefinementStatusWaitsForTheCheck()
-    {
-        ApplicationController controller(true);
-        QuickSettings settings(&controller);
-        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("env"));
-        const QuickLibrary::ControllerScope library(&controller);
-        QuickModels models(&controller, &settings);
-        QuickAccounts accounts(&controller);
-        QQmlEngine engine;
-        QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/ServiceStatus.qml")));
-        const std::unique_ptr<QObject> row(component.createWithInitialProperties(
-            {{QStringLiteral("role"), QStringLiteral("refinement")}, {QStringLiteral("serviceId"), QStringLiteral("openai")}}));
-        QVERIFY2(row, qPrintable(component.errorString()));
-
-        QVERIFY(!row->property("open").toBool());
-        QTRY_VERIFY(row->property("open").toBool());
-    }
-
-    // Cleanup on the plan uses the one ChatGPT sign-in, here a CLI Proxy API
-    // account whose token has run out, which a check doesn't renew.
-    void aRefinementStatusShowsAMissingPlanEvenWithSpeechCredentials()
     {
         QTemporaryDir dir;
         QVERIFY(!useExpiredCodexAccount(dir.path()).isEmpty());
@@ -442,6 +452,7 @@ private slots:
             {{QStringLiteral("role"), QStringLiteral("refinement")}, {QStringLiteral("serviceId"), QStringLiteral("openai")}}));
         QVERIFY2(row, qPrintable(component.errorString()));
 
+        QVERIFY(!row->property("open").toBool());
         QTRY_VERIFY(row->property("open").toBool());
         QCOMPARE(serviceState(accounts, QStringLiteral("openai")), QStringLiteral("missing"));
         accounts.recheck(QStringLiteral("openai"));
@@ -454,32 +465,19 @@ private slots:
     void aSignInSettingChecksAgain()
     {
         ApplicationController controller(true);
-        QTemporaryDir dir;
-        QVERIFY(writeCliProxyAccount(dir.path(), QStringLiteral("codex-a@example.com.json"), QStringLiteral("codex"),
-                                     QStringLiteral("token"), QDateTime::currentDateTimeUtc().addSecs(3600)));
-        controller.settings()->edit([&](AppSettings &draft) {
-            draft.accounts.cliproxyOauthDirConfigured = dir.path();
-            draft.accounts.openAiAuthMode = OpenAiAuthMode::Env;
-            return true;
-        });
         QuickSettings settings(&controller);
         QuickAccounts accounts(&controller);
         QuickAccounts::create(nullptr, nullptr);
         QTRY_VERIFY(checked(accounts));
-        QCOMPARE(serviceState(accounts, QStringLiteral("openai")), QStringLiteral("missing"));
 
         QSignalSpy changed(&accounts, &QuickAccounts::servicesChanged);
         settings.set(QStringLiteral("themeControl"), QStringLiteral("dark"));
         QCOMPARE(changed.count(), 0);
 
-        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("cliproxy"));
-        settings.set(QStringLiteral("openAiCliproxyAccount"), QStringLiteral("codex-a@example.com.json"));
-        QCOMPARE(service(accounts, QStringLiteral("openai")).value(QStringLiteral("source")).toString(),
-                 QStringLiteral("chatgpt"));
+        settings.set(QStringLiteral("claudeSignIn"), QStringLiteral("cliproxy"));
         QTRY_VERIFY(checked(accounts));
-        const QVariantMap openAi = service(accounts, QStringLiteral("openai"));
-        QCOMPARE(openAi.value(QStringLiteral("state")).toString(), QStringLiteral("missing"));
-        QCOMPARE(serviceState(accounts, QStringLiteral("cliproxy")), QStringLiteral("signedIn"));
+        QVERIFY(service(accounts, QStringLiteral("anthropic")).value(QStringLiteral("detail")).toString()
+                    .startsWith(QStringLiteral("No CLI Proxy API claude accounts found in")));
     }
 
     void switchingToProxyListsNewStreamingAccounts()
@@ -538,7 +536,7 @@ private slots:
         QVERIFY(availability->checkingSignIn(codex));
 
         QVERIFY(store->edit([](AppSettings &draft) {
-            draft.accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
+            draft.accounts.chatGptSignIn = SignInMethod::Cliproxy;
             return true;
         }));
         QVERIFY(!notedSignIns(controller).contains(codex));
@@ -570,39 +568,22 @@ private slots:
         QuickAccounts accounts(&controller);
 
         QTest::ignoreMessage(QtWarningMsg,
-                             "keyring unavailable, keeping cliproxy-api-key in the settings file: Keyring write denied");
-        accounts.saveSecret(QStringLiteral("cliproxyApiKey"), QStringLiteral("  proxy-key  "));
-        QTRY_COMPARE(accounts.savedSecrets().value(QStringLiteral("cliproxyApiKey")), QVariant(true));
-        QCOMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::CliproxyApiKey), QStringLiteral("proxy-key"));
+                             "keyring unavailable, keeping refinement-endpoint-key in the settings file: Keyring write denied");
+        accounts.saveSecret(QStringLiteral("refinementEndpointApiKey"), QStringLiteral("  endpoint-key  "));
+        QTRY_COMPARE(accounts.savedSecrets().value(QStringLiteral("refinementEndpointApiKey")), QVariant(true));
+        QCOMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::RefinementEndpointKey), QStringLiteral("endpoint-key"));
         QVERIFY(accounts.secretErrors().isEmpty());
-
-        // The OpenAI key never falls back to the settings file; why it was
-        // not saved is the keyring's answer.
-        accounts.saveSecret(QStringLiteral("openAiApiKey"), QStringLiteral("sk-test-key"));
-        QTRY_COMPARE(accounts.secretErrors().value(QStringLiteral("openAiApiKey")),
-                 QVariant(QVariantMap{{QStringLiteral("action"), QStringLiteral("save")},
-                                      {QStringLiteral("reason"), QStringLiteral("Keyring write denied")}}));
-        QVERIFY(!accounts.savedSecrets().contains(QStringLiteral("openAiApiKey")));
-        QCOMPARE(SettingsStore().secrets()->apiKey(), QString());
 
         const QByteArray visible = QJsonDocument::fromVariant(QVariantList{accounts.services(),
                                                                            accounts.cliproxyAccounts(),
                                                                            accounts.savedSecrets(),
                                                                            accounts.secretErrors()})
                                        .toJson();
-        QVERIFY(!visible.contains("proxy-key"));
-        QVERIFY(!visible.contains("sk-test-key"));
+        QVERIFY(!visible.contains("endpoint-key"));
 
-        accounts.clearSecret(QStringLiteral("cliproxyApiKey"));
-        QTRY_COMPARE(accounts.savedSecrets().value(QStringLiteral("cliproxyApiKey")), QVariant(false));
-        QCOMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::CliproxyApiKey), QString());
-    }
-
-    // What the refinement server sends, as the saved settings have it.
-    static RefinementEndpoint sentEndpoint()
-    {
-        const AppSettings settings = SettingsStore().snapshot();
-        return resolvedRefinementEndpoint(settings.refinement, settings.accounts);
+        accounts.clearSecret(QStringLiteral("refinementEndpointApiKey"));
+        QTRY_COMPARE(accounts.savedSecrets().value(QStringLiteral("refinementEndpointApiKey")), QVariant(false));
+        QCOMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::RefinementEndpointKey), QString());
     }
 
 #ifndef Q_OS_WIN
@@ -636,51 +617,24 @@ private slots:
         // No file, and a folder it can't be made in.
         QFile::remove(file);
         QVERIFY(QFile::setPermissions(folder, QFile::ReadOwner | QFile::ExeOwner));
-        accounts.saveSecret(QStringLiteral("cliproxyApiKey"), QStringLiteral("new-key"));
-        QTRY_VERIFY(accounts.secretErrors().contains(QStringLiteral("cliproxyApiKey")));
+        accounts.saveSecret(QStringLiteral("refinementEndpointApiKey"), QStringLiteral("new-key"));
+        QTRY_VERIFY(accounts.secretErrors().contains(QStringLiteral("refinementEndpointApiKey")));
         QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-        const QVariant refusal = accounts.secretErrors().value(QStringLiteral("cliproxyApiKey"));
+        const QVariant refusal = accounts.secretErrors().value(QStringLiteral("refinementEndpointApiKey"));
         const QString reason = refusal.toMap().value(QStringLiteral("reason")).toString();
         QVERIFY2(reason.contains(QStringLiteral("can't be kept from other users")), qPrintable(reason));
 
         controller.settings()->edit([&replacement](AppSettings &draft) {
             draft.ui.previewWords = 13;
             if (!replacement.isEmpty()) {
-                draft.accounts.cliproxyApiKey = replacement;
+                draft.refinement.server.apiKey = replacement;
             }
             return true;
         });
 
-        QTRY_COMPARE(accounts.secretErrors().value(QStringLiteral("cliproxyApiKey")), kept ? refusal : QVariant());
+        QTRY_COMPARE(accounts.secretErrors().value(QStringLiteral("refinementEndpointApiKey")), kept ? refusal : QVariant());
     }
 #endif
-
-    // The CLI Proxy API server, picked for the refinement server, sends the
-    // proxy's key, never the key entered for the server it had before.
-    void theCliproxyServerSendsTheProxysKey()
-    {
-        ApplicationController controller(true);
-        QuickAccounts accounts(&controller);
-        QuickSettings quick(&controller);
-        SettingsStore &settings = *controller.settings();
-        QTest::ignoreMessage(QtWarningMsg,
-                             "keyring unavailable, keeping cliproxy-api-key in the settings file: Keyring write denied");
-        settings.edit([](AppSettings &draft) {
-            draft.accounts.cliproxyBaseUrl = QStringLiteral("http://proxy-b.example:8317");
-            draft.accounts.cliproxyApiKey = QStringLiteral("proxy-key");
-            draft.refinement.server = {.baseUrl = QStringLiteral("http://server-a.example/v1")};
-            return true;
-        });
-        QTest::ignoreMessage(QtWarningMsg,
-                             "keyring unavailable, keeping refinement-endpoint-key in the settings file: Keyring write denied");
-        accounts.saveSecret(QStringLiteral("refinementEndpointApiKey"), QStringLiteral("key-a"));
-        QTRY_COMPARE(sentEndpoint().apiKey, QStringLiteral("key-a"));
-
-        quick.act(QStringLiteral("useCliproxyServer"));
-
-        QTRY_COMPARE(sentEndpoint().apiKey, QStringLiteral("proxy-key"));
-        QCOMPARE(sentEndpoint().apiBase, QStringLiteral("http://proxy-b.example:8317/v1"));
-    }
 
     // SchemaRow's secret field hands what was typed to Accounts and lets go
     // of it; once saved it says so and offers to clear it.
@@ -696,40 +650,37 @@ private slots:
         const int password = 2; // TextInput.Password
         QCOMPARE(row.field->property("echoMode").toInt(), password);
 
-        QTest::ignoreMessage(QtWarningMsg, proxyKeyFallbackWarning);
-        row.field->setProperty("text", QStringLiteral("proxy-key"));
+        QTest::ignoreMessage(QtWarningMsg, keyFallbackWarning);
+        row.field->setProperty("text", QStringLiteral("endpoint-key"));
         QVERIFY(QMetaObject::invokeMethod(row.field, "editingFinished"));
         QTRY_COMPARE(row.field->property("text").toString(), QString());
-        QCOMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::CliproxyApiKey), QStringLiteral("proxy-key"));
+        QCOMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::RefinementEndpointKey), QStringLiteral("endpoint-key"));
         QCOMPARE(row.field->property("placeholderText").toString(), QStringLiteral("Saved"));
         // No property of the field keeps a copy of the saved key.
         const QMetaObject *meta = row.field->metaObject();
         for (int i = 0; i < meta->propertyCount(); ++i) {
-            QVERIFY2(!meta->property(i).read(row.field).toString().contains(QStringLiteral("proxy-key")),
+            QVERIFY2(!meta->property(i).read(row.field).toString().contains(QStringLiteral("endpoint-key")),
                      meta->property(i).name());
         }
 
-        accounts.clearSecret(QStringLiteral("cliproxyApiKey"));
-        QTRY_COMPARE(row.field->property("placeholderText").toString(), QStringLiteral("A key the server accepts"));
+        accounts.clearSecret(QStringLiteral("refinementEndpointApiKey"));
+        QTRY_COMPARE(row.field->property("placeholderText").toString(), QStringLiteral("sk-…"));
     }
 
-    // Clearing a key the keyring refused to delete says so, for the OpenAI
-    // key and for one Speecher only hides until the deletion goes through.
+    // Clearing a key the keyring refused to delete says so, though Speecher
+    // hides it until the deletion goes through.
     void aRefusedDeletionReportsAnError()
     {
         // Before the controller's first read of the settings, which keeps
         // what it finds for each key.
-        SettingsStore().raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cliproxy-api-key")});
+        SettingsStore().raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("refinement-endpoint-key")});
         ApplicationController controller(true);
         QuickAccounts accounts(&controller);
         const QVariant refused(QVariantMap{{QStringLiteral("action"), QStringLiteral("clear")},
                                            {QStringLiteral("reason"), QStringLiteral("Keyring deletion denied")}});
 
-        accounts.clearSecret(QStringLiteral("openAiApiKey"));
-        QTRY_COMPARE(accounts.secretErrors().value(QStringLiteral("openAiApiKey")), refused);
-
-        accounts.clearSecret(QStringLiteral("cliproxyApiKey"));
-        QTRY_COMPARE(accounts.secretErrors().value(QStringLiteral("cliproxyApiKey")), refused);
+        accounts.clearSecret(QStringLiteral("refinementEndpointApiKey"));
+        QTRY_COMPARE(accounts.secretErrors().value(QStringLiteral("refinementEndpointApiKey")), refused);
     }
 
     // Renewing a sign-in shows everything it rewrote: OpenAI's renewed CLI
@@ -762,7 +713,6 @@ private slots:
 
 private:
     QTemporaryDir m_home;
-    QByteArray m_openAiKey;
 };
 
 SPEECHER_TEST_SUITE(quick_accounts, QuickAccountsTests)

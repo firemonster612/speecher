@@ -58,7 +58,7 @@ class SettingsStore(private val context: Context) {
     fun load(): SpeecherSettings {
         upgrade()
         // With nothing stored yet, fall back to the account the user is signed into rather than a
-        // fixed provider, so neither Claude nor ChatGPT is favoured on a fresh install.
+        // fixed provider, so no provider is favoured on a fresh install.
         val default = defaultProvider(TokenStore(context).signedIn())
         // A hand-edited zero would check without pause, and a negative crash the wait.
         val updateCheckMinutes =
@@ -85,6 +85,7 @@ class SettingsStore(private val context: Context) {
                 spokenLanguage = preferences.getString("spokenLanguage", ENGLISH_LANGUAGE)!!,
                 chatGptRefinement = loadRefinement(Provider.ChatGpt),
                 claudeRefinement = loadRefinement(Provider.Claude),
+                geminiRefinement = loadRefinement(Provider.Gemini),
                 // Before Speed there was only the fast-mode switch.
                 chatGptSpeed =
                     enumOf(
@@ -92,7 +93,7 @@ class SettingsStore(private val context: Context) {
                         if (preferences.getBoolean("openAiFastMode", true)) OpenAiSpeed.Fast
                         else OpenAiSpeed.Standard,
                     ),
-                claudeFastMode = preferences.getBoolean("anthropicFastMode", true),
+                claudeFastMode = preferences.getBoolean("anthropicFastMode", false),
                 vocabulary = loadVocabulary(),
                 replacements = list("replacements"),
                 chipDockOnMic = preferences.getBoolean("chipDockOnMic", true),

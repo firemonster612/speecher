@@ -296,12 +296,12 @@ private slots:
                                   "{\"object\":\"list\",\"data\":[{\"id\":\"llama3.2:3b\"},{\"id\":\"gemma4:e4b\"}]}"));
         RefinementSettings settings;
         settings.server.baseUrl = server.origin() + QStringLiteral("/v1");
-        const EndpointCheck check = checkRefinementEndpoint(resolvedRefinementEndpoint(settings, {}), 2000);
+        const EndpointCheck check = checkRefinementEndpoint(resolvedRefinementEndpoint(settings), 2000);
         QVERIFY2(check.ok, qPrintable(check.message));
         QCOMPARE(check.models, (QStringList{QStringLiteral("llama3.2:3b"), QStringLiteral("gemma4:e4b")}));
 
         settings.server.baseUrl = QStringLiteral("http://127.0.0.1:1/v1");
-        QVERIFY(!checkRefinementEndpoint(resolvedRefinementEndpoint(settings, {}), 2000).ok);
+        QVERIFY(!checkRefinementEndpoint(resolvedRefinementEndpoint(settings), 2000).ok);
     }
 };
 

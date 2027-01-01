@@ -2,9 +2,12 @@
 #include "common/fake_keyring.h"
 #include "core/settings/SettingsKeys.h"
 #ifdef Q_OS_LINUX
+#include "app/ApplicationController.h"
 #include "app/SpeecherRemoval.h"
+#include "providers/BrowserSignIn.h"
 #endif
 
+#include <QDesktopServices>
 #include <QScopeGuard>
 
 using namespace speecher::test;
@@ -36,6 +39,9 @@ SpeecherRemoval::Steps removalSteps(SettingsStore &settings)
 class SecretRemovalTests : public QObject {
     Q_OBJECT
 
+public slots:
+    void ignoreUrl(const QUrl &) {}
+
 private slots:
     void init() { m_keyring = std::make_unique<FakeKeyring>(); }
     void cleanup() { m_keyring.reset(); }
@@ -46,21 +52,21 @@ private slots:
     // Each refusal is logged, as every refused save is.
     void removingSecretsDropsTheirSaves()
     {
-        const auto openAi = SecretStore::Secret::OpenAiApiKey;
+        const auto speech = SecretStore::Secret::SpeechEndpointKey;
         SettingsStore settings;
         settings.raw().clear();
         SecretStore *secrets = settings.secrets();
         QSignalSpy finished(secrets, &SecretStore::saveFinished);
         for (int refusal = 0; refusal < 2; ++refusal) {
-            QTest::ignoreMessage(QtWarningMsg, "Could not save openai-api-key: Speecher's secrets are being removed");
+            QTest::ignoreMessage(QtWarningMsg, "Could not save speech-endpoint-key: Speecher's secrets are being removed");
         }
-        secrets->saveSecret(openAi, QStringLiteral("first-key"));
-        secrets->saveSecret(openAi, QStringLiteral("queued-key"));
+        secrets->saveSecret(speech, QStringLiteral("first-key"));
+        secrets->saveSecret(speech, QStringLiteral("queued-key"));
 
         QList<bool> removals;
         secrets->deleteKeyringSecrets([&removals](bool deleted, const QString &) { removals.append(deleted); });
         secrets->deleteKeyringSecrets([&removals](bool deleted, const QString &) { removals.append(deleted); });
-        secrets->saveSecret(openAi, QStringLiteral("late-key"));
+        secrets->saveSecret(speech, QStringLiteral("late-key"));
 
         // The removal settled the queued save, and the late one at once.
         QTRY_COMPARE(removals, (QList<bool>{true, true}));
@@ -68,62 +74,60 @@ private slots:
         QVERIFY(!finished.at(0).at(3).toBool());
         QVERIFY(!finished.at(1).at(3).toBool());
         QVERIFY(keyring().entries.isEmpty());
-        compareInAnotherProcess(settings, openAi, QString());
+        compareInAnotherProcess(settings, speech, QString());
     }
 
-    // An OpenAI key the keyring wouldn't delete, or that a keyring which
-    // can't be read may still hold, stays hidden by a marker: every start
-    // reads that entry, so it would come back after a reinstall. An entry a
-    // read finds gone needs none.
-    void removalHidesAnOpenAiKeyTheKeyringMayKeep_data()
+    // A key Speecher no longer keeps is removed with the rest, and one the
+    // keyring won't give up fails the removal.
+    void removalTakesRetiredKeysToo()
     {
-        QTest::addColumn<bool>("saved");
-        QTest::addColumn<bool>("unreadable");
-        QTest::newRow("kept") << true << false;
-        QTest::newRow("not answering") << false << true;
-        QTest::newRow("gone") << false << false;
-    }
-
-    void removalHidesAnOpenAiKeyTheKeyringMayKeep()
-    {
-        QFETCH(bool, saved);
-        QFETCH(bool, unreadable);
-        const auto openAi = SecretStore::Secret::OpenAiApiKey;
         SettingsStore settings;
         settings.raw().clear();
-        SecretStore *secrets = settings.secrets();
-        if (saved) {
-            QVERIFY(savedApiKey(secrets, QStringLiteral("kept-key")));
-        }
+        settings.raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("openai-api-key")});
+        keyring().entries.insert(QStringLiteral("openai-api-key"), QStringLiteral("old-key"));
         keyring().refuseDeletes = true;
-        keyring().refuseReads = unreadable;
+        QVERIFY(!removedSecrets(settings.secrets()));
+        keyring().refuseDeletes = false;
 
-        QVERIFY(!removedSecrets(secrets));
+        QVERIFY(removedSecrets(settings.secrets()));
 
-        const QString marker = SecretStore::settingsKey(openAi) + QStringLiteral("PendingDeletion");
-        QCOMPARE(secrets->deletionMarkers(), saved || unreadable ? QStringList{marker} : QStringList());
-        keyring().refuseReads = false;
-        compareInAnotherProcess(settings, openAi, QString());
+        QVERIFY(keyring().entries.isEmpty());
     }
 
 #ifdef Q_OS_LINUX
+    // Finished in the browser afterwards, it would save a login again.
+    void removalCancelsASignInUnderWay()
+    {
+        QDesktopServices::setUrlHandler(QStringLiteral("https"), this, "ignoreUrl");
+        const auto restore = qScopeGuard([] { QDesktopServices::unsetUrlHandler(QStringLiteral("https")); });
+        ApplicationController controller(true);
+        BrowserSignIn *claude = BrowserSignIn::claude();
+        claude->signIn();
+        QVERIFY2(claude->signingIn(), qPrintable(claude->error()));
+
+        QString error;
+        QVERIFY2(SpeecherRemoval::onThisComputer(&controller)->deleteSettings(&error), qPrintable(error));
+
+        QVERIFY(!claude->signingIn());
+    }
+
     // Removal keeps the settings while the keyring keeps a key they hide, so
     // a clear the keyring refused stays hidden, for another process too. It
     // keeps nothing else: no other key the settings file holds, no other
     // setting.
     void removalKeepsOnlyWhatHidesAKey()
     {
-        const auto openAi = SecretStore::Secret::OpenAiApiKey;
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto speech = SecretStore::Secret::SpeechEndpointKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         SettingsStore settings;
         settings.raw().clear();
         SecretStore *secrets = settings.secrets();
         const auto kept = keepSettingsHere(settings);
-        QVERIFY(savedSecret(secrets, openAi, QStringLiteral("hidden-key")));
+        QVERIFY(savedSecret(secrets, speech, QStringLiteral("hidden-key")));
         keyring().refuseDeletes = true;
-        QVERIFY(!savedSecret(secrets, openAi, {}));
+        QVERIFY(!savedSecret(secrets, speech, {}));
         keyring().refuseWrites = true;
-        QVERIFY(savedSecret(secrets, proxy, QStringLiteral("plain-key")));
+        QVERIFY(savedSecret(secrets, refinement, QStringLiteral("plain-key")));
         settings.raw().setValue(SettingsKeys::VocabularyEntries, QStringLiteral("a term"));
         SpeecherRemoval removal(removalSteps(settings));
         QSignalSpy finished(&removal, &SpeecherRemoval::finished);
@@ -134,8 +138,8 @@ private slots:
         QCOMPARE(finished.first().first().value<RemovalReport>().steps.last().outcome,
                  RemovalStep::Outcome::KeptHidingKeys);
         QVERIFY(!settings.raw().contains(SettingsKeys::VocabularyEntries));
-        compareInAnotherProcess(settings, openAi, QString());
-        compareInAnotherProcess(settings, proxy, QString());
+        compareInAnotherProcess(settings, speech, QString());
+        compareInAnotherProcess(settings, refinement, QString());
     }
 
     // Removal deletes the settings an older Speecher left under its old app
@@ -167,10 +171,10 @@ private slots:
         QFETCH(bool, olderStay);
         QFETCH(bool, currentStays);
         QFETCH(bool, folderHidden);
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         SettingsStore settings;
         settings.raw().clear();
-        settings.raw().setValue(SecretStore::settingsKey(proxy), QStringLiteral("key"));
+        settings.raw().setValue(SecretStore::settingsKey(refinement), QStringLiteral("key"));
         settings.raw().sync();
         const QString file = settings.raw().fileName();
         const auto kept = keepSettingsHere(settings);
@@ -178,7 +182,7 @@ private slots:
         {
             QSettings older(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("local.speecher"),
                             SettingsKeys::application());
-            older.setValue(SecretStore::settingsKey(proxy), QStringLiteral("older-key"));
+            older.setValue(SecretStore::settingsKey(refinement), QStringLiteral("older-key"));
             older.sync();
             olderFile = older.fileName();
         }
@@ -218,7 +222,7 @@ private slots:
         QCOMPARE(step.error, olderStay ? error : QString());
         QCOMPARE(QFileInfo::exists(olderFolder), olderStay);
         if (!currentStays) {
-            compareInAnotherProcess(settings, proxy, QString(), true);
+            compareInAnotherProcess(settings, refinement, QString(), true);
         }
         if (!olderStay) {
             return;
@@ -233,7 +237,7 @@ private slots:
         QTRY_COMPARE(retried.count(), 1);
         QCOMPARE(retried.first().first().value<RemovalReport>().steps.last().outcome, RemovalStep::Outcome::Removed);
         QVERIFY(!QFileInfo::exists(olderFile));
-        compareInAnotherProcess(settings, proxy, QString(), true);
+        compareInAnotherProcess(settings, refinement, QString(), true);
     }
 #endif
 
@@ -252,21 +256,21 @@ private slots:
         const auto restore = qScopeGuard([privateKeyringBefore] {
             qputenv("SPEECHER_TEST_PRIVATE_KEYRING", privateKeyringBefore);
         });
-        const auto openAi = SecretStore::Secret::OpenAiApiKey;
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto speech = SecretStore::Secret::SpeechEndpointKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         SettingsStore settings;
         settings.raw().clear();
         SecretStore *secrets = settings.secrets();
-        settings.raw().setValue(SecretStore::settingsKey(openAi) + QStringLiteral("PendingDeletion"), true);
-        settings.raw().setValue(SecretStore::settingsKey(proxy) + QStringLiteral("PendingDeletion"), true);
+        settings.raw().setValue(SecretStore::settingsKey(speech) + QStringLiteral("PendingDeletion"), true);
+        settings.raw().setValue(SecretStore::settingsKey(refinement) + QStringLiteral("PendingDeletion"), true);
 
         QVERIFY(!removedSecrets(secrets));
-        QVERIFY(secrets->deletionPending(openAi));
-        QVERIFY(secrets->deletionPending(proxy));
-        QVERIFY(!savedApiKey(secrets, {}));
-        QVERIFY(!savedSecret(secrets, proxy, {}));
-        QVERIFY(secrets->deletionPending(openAi));
-        QVERIFY(secrets->deletionPending(proxy));
+        QVERIFY(secrets->deletionPending(speech));
+        QVERIFY(secrets->deletionPending(refinement));
+        QVERIFY(!savedSecret(secrets, speech, {}));
+        QVERIFY(!savedSecret(secrets, refinement, {}));
+        QVERIFY(secrets->deletionPending(speech));
+        QVERIFY(secrets->deletionPending(refinement));
 
         settings.raw().clear();
         QVERIFY(removedSecrets(secrets));
@@ -280,14 +284,14 @@ private slots:
     // edit says it saved nothing.
     void aSaveAfterTheSettingsAreDeletedIsRefused()
     {
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         SettingsStore settings;
         settings.raw().clear();
         SecretStore *secrets = settings.secrets();
         const auto kept = keepSettingsHere(settings);
         keyring().hold = true;
         QSignalSpy finished(secrets, &SecretStore::saveFinished);
-        secrets->saveSecret(proxy, QStringLiteral("interrupted-key"));
+        secrets->saveSecret(refinement, QStringLiteral("interrupted-key"));
 
         QVERIFY(settings.deleteAll(nullptr));
         keyring().release();
@@ -296,14 +300,13 @@ private slots:
         QVERIFY(!finished.first().at(3).toBool());
         QCOMPARE(secrets->lastError(), QStringLiteral("Speecher's settings were deleted"));
         keyring().entries.clear();
-        QVERIFY(!savedSecret(secrets, proxy, QStringLiteral("late-key")));
-        QVERIFY(!savedApiKey(secrets, QStringLiteral("late-key")));
+        QVERIFY(!savedSecret(secrets, refinement, QStringLiteral("late-key")));
         QVERIFY(!settings.edit([](AppSettings &draft) {
-            draft.accounts.cliproxyApiKey = QStringLiteral("late-key");
+            draft.refinement.server.apiKey = QStringLiteral("late-key");
             return true;
         }));
         QVERIFY(keyring().entries.isEmpty());
-        QCOMPARE(secrets->secret(proxy), QString());
+        QCOMPARE(secrets->secret(refinement), QString());
     }
 
 #ifndef Q_OS_WIN

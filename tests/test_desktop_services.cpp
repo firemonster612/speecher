@@ -2,14 +2,18 @@
 // against a fake KWin, media player and notification service on the suite's
 // private session bus.
 #include "common/test_dbus_service.h"
+#include "common/test_http.h"
 #include "common/test_suites.h"
 
 #include "platform/DesktopNotifier.h"
 #include "platform/KWinActiveWindow.h"
 #include "platform/MediaPauseController.h"
+#include "providers/AntigravityAuth.h"
 
+#include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
 #include <QDBusVariant>
 #include <QFile>
@@ -25,8 +29,65 @@
 #include <optional>
 
 using namespace speecher;
+using namespace speecher::test;
 
 namespace {
+
+// A Secret Service holding the Antigravity CLI's sign-in, as agy 1.6.0 files it.
+class FakeKeyring final : public FakeDBusService {
+public:
+    explicit FakeKeyring(const QByteArray &login)
+        : FakeDBusService(QStringLiteral("speecher-fake-keyring")), secret(login)
+    {
+        m_thread.start();
+        moveToThread(&m_thread);
+    }
+    ~FakeKeyring() override
+    {
+        QDBusConnection::disconnectFromBus(m_bus.name());
+        m_thread.quit();
+        m_thread.wait();
+    }
+
+    bool handleMessage(const QDBusMessage &message, const QDBusConnection &) override
+    {
+        const QString item = QStringLiteral("/org/freedesktop/secrets/collection/login/1");
+        const QString session = QStringLiteral("/org/freedesktop/secrets/session/1");
+        const QString member = message.member();
+        if (member == QStringLiteral("SearchItems")) {
+            const auto wanted = qdbus_cast<QMap<QString, QString>>(message.arguments().first());
+            const bool found = wanted == QMap<QString, QString>{{"service", "gemini"}, {"username", "antigravity"}};
+            const QList<QDBusObjectPath> items = found ? QList{QDBusObjectPath(item)} : QList<QDBusObjectPath>{};
+            return m_bus.send(message.createReply({QVariant::fromValue(items), QVariant::fromValue(QList<QDBusObjectPath>{})}));
+        }
+        if (member == QStringLiteral("OpenSession")) {
+            return m_bus.send(message.createReply({QVariant::fromValue(QDBusVariant(QString())),
+                                                   QVariant::fromValue(QDBusObjectPath(session))}));
+        }
+        if (member == QStringLiteral("GetSecret") && message.path() == item) {
+            QDBusArgument answer;
+            answer.beginStructure();
+            answer << QDBusObjectPath(session) << QByteArray() << secret << QStringLiteral("text/plain; charset=utf8");
+            answer.endStructure();
+            return m_bus.send(message.createReply(QVariant::fromValue(answer)));
+        }
+        if (member == QStringLiteral("SetSecret") && message.path() == item) {
+            const auto argument = message.arguments().first().value<QDBusArgument>();
+            QDBusObjectPath path;
+            QByteArray parameters;
+            argument.beginStructure();
+            argument >> path >> parameters >> secret;
+            argument.endStructure();
+            return m_bus.send(message.createReply());
+        }
+        return false;
+    }
+
+    QByteArray secret;
+
+private:
+    QThread m_thread;
+};
 
 // KWin's scripting interface with a fixed active window and controllable signals.
 class FakeKWin final : public FakeDBusService {
@@ -291,6 +352,32 @@ class DesktopServicesTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void theAntigravityCliSignInRenewsInTheKeyring()
+    {
+        FakeKeyring keyring(R"({"token":{"access_token":"old","refresh_token":"r","expiry":"2026-12-17T21:39:46Z"},"auth_method":"consumer"})");
+        QVERIFY(keyring.start(QStringLiteral("org.freedesktop.secrets"), QStringLiteral("/org/freedesktop/secrets")));
+        FakeServer google;
+        google.route("POST /token", httpResponse("200 OK", "application/json", R"({"access_token":"new","expires_in":3600})"));
+        google.route("POST /v1internal:loadCodeAssist",
+                     httpResponse("200 OK", "application/json", R"({"cloudaicompanionProject":"p"})"));
+        const QByteArray force = qgetenv("AGY_CLI_FORCE_FILE_TOKEN_STORAGE");
+        qunsetenv("AGY_CLI_FORCE_FILE_TOKEN_STORAGE");
+        qputenv("SPEECHER_ANTIGRAVITY_TOKEN_URL", google.origin().toUtf8() + "/token");
+        qputenv("SPEECHER_CLOUD_CODE_URL", google.origin().toUtf8());
+        const auto restore = qScopeGuard([&force] {
+            qputenv("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", force);
+            qunsetenv("SPEECHER_ANTIGRAVITY_TOKEN_URL");
+            qunsetenv("SPEECHER_CLOUD_CODE_URL");
+        });
+        const AntigravityAuthResult result = AntigravityAuth::load({});
+        QVERIFY2(!result.failure, qPrintable(result.failure ? result.failure->message : QString()));
+        QCOMPARE(result.login.accessToken, QStringLiteral("new"));
+        const QJsonObject saved = QJsonDocument::fromJson(keyring.secret).object();
+        QCOMPARE(saved["token"]["access_token"].toString(), QStringLiteral("new"));
+        QCOMPARE(saved["token"]["refresh_token"].toString(), QStringLiteral("r"));
+        QCOMPARE(saved["auth_method"].toString(), QStringLiteral("consumer"));
+    }
+
     void notificationsHaveButtons()
     {
         FakeNotifications desktop({QStringLiteral("body"), QStringLiteral("actions")});

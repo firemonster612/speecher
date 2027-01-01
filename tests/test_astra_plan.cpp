@@ -169,7 +169,7 @@ int quitWhileRenewing(int argc, char **argv)
     QStandardPaths::setTestModeEnabled(true);
     QCoreApplication app(argc, argv);
     AccountSettings accounts;
-    accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
+    accounts.chatGptSignIn = SignInMethod::Cliproxy;
     accounts.cliproxyOauthDir = app.arguments().at(2);
     ChatGptAccount::instance()->check(accounts);
     std::string line;
@@ -211,8 +211,6 @@ private slots:
         QTRY_VERIFY(!account->busy());
         QVERIFY(account->error().isEmpty());
         QVERIFY(!account->signedIn());
-        QVERIFY(!OpenAiAuthProvider::usesChatGptPlan({}));
-        QCOMPARE(OpenAiAuthProvider::forRefinement(nullptr, {}).resolve().source, OpenAiAuthMode::Env);
     }
 
     void cancelLoginAfterAccountIsSaved_data()
@@ -237,12 +235,10 @@ private slots:
         QTRY_VERIFY(!account->busy());
         QVERIFY2(account->error().isEmpty(), qPrintable(account->error()));
         QVERIFY(!account->signedIn());
-        QVERIFY(!OpenAiAuthProvider::usesChatGptPlan({}));
 
         account->check({});
         QTRY_VERIFY(!account->busy());
         QVERIFY(!account->signedIn());
-        QVERIFY(!OpenAiAuthProvider::usesChatGptPlan({}));
     }
 
     void signedOutFailsBeforeCapture()
@@ -255,7 +251,6 @@ private slots:
         const auto failure = prepared.first().first().value<std::optional<ProviderFailure>>();
         QVERIFY(failure);
         QCOMPARE(failure->kind, ProviderFailureKind::Authentication);
-        QVERIFY(!OpenAiAuthProvider::usesChatGptPlan({}));
     }
 
     void oneLoginCoversSpeechAndCleanupUntilSignOut()
@@ -266,7 +261,7 @@ private slots:
         QVERIFY2(account->signedIn(), qPrintable(account->error()));
         QCOMPARE(account->label(), QStringLiteral("test@example.invalid"));
         // Codex dictation streams with the same sign-in.
-        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn({}).resolve().bearerToken, speecherToken);
+        QCOMPARE(OpenAiAuthProvider(AccountSettings{}).resolve().bearerToken, speecherToken);
 
         ChatGptAccount existingAccount;
         opened.clear();
@@ -281,11 +276,7 @@ private slots:
         runner.prepareSpeech(speech.createPrepareJob({}, {}), {});
         QTRY_COMPARE(prepared.size(), 1);
         QVERIFY(!prepared.first().first().value<std::optional<ProviderFailure>>());
-        QVERIFY(OpenAiAuthProvider::usesChatGptPlan({}));
-        AccountSettings explicitKey;
-        explicitKey.openAiAuthMode = OpenAiAuthMode::Env;
-        QVERIFY(!OpenAiAuthProvider::usesChatGptPlan(explicitKey));
-        OpenAiTranscriptRefiner cleanup(nullptr);
+        OpenAiTranscriptRefiner cleanup;
         QSignalSpy answers(&cleanup, &TranscriptRefiner::completed);
         QSignalSpy errors(&cleanup, &TranscriptRefiner::failed);
         QVERIFY(!cleanup.createRefreshJob({}, {}));
@@ -308,8 +299,7 @@ private slots:
         QTRY_VERIFY(!account->busy());
         QVERIFY(!account->signedIn());
         QVERIFY(account->error().isEmpty());
-        QVERIFY(OpenAiAuthProvider::usesChatGptPlan({}));
-        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn({}).resolve().status, OpenAiAuthProvider::signInMessage(ChatGptSignIn::Speecher));
+        QCOMPARE(OpenAiAuthProvider(AccountSettings{}).resolve().status, OpenAiAuthProvider::signInMessage(SignInMethod::Speecher));
         cleanup.refine("signed out", {}, {}, {}, {});
         QTRY_COMPARE(errors.size(), 2);
         QCOMPARE(errors.last().first().value<ProviderFailure>().kind, ProviderFailureKind::Authentication);
@@ -372,38 +362,34 @@ private slots:
         const QString login = directory.filePath("auth.json");
         QVERIFY(writeCodexLogin(login, "cli-token"));
         qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(login));
+        // An installed Codex would do cleanup itself.
+        qputenv("SPEECHER_TEST_CODEX_INSTALLED", "0");
         auto *account = ChatGptAccount::instance();
         const auto restore = qScopeGuard([account] {
             qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
+            qunsetenv("SPEECHER_TEST_CODEX_INSTALLED");
             qunsetenv("SPEECHER_TEST_REFRESH");
             account->check({});
             QTRY_VERIFY(!account->busy());
         });
-        QVERIFY(QFile::remove(ChatGptProfile::planMarker()));
         AccountSettings accounts;
-        accounts.chatGptSignIn = ChatGptSignIn::CodexCli;
+        accounts.chatGptSignIn = SignInMethod::Cli;
 
         account->check(accounts);
         QTRY_VERIFY(!account->busy());
         QVERIFY2(account->signedIn(), qPrintable(account->error()));
         QCOMPARE(account->label(), QStringLiteral("test@example.invalid"));
-        QVERIFY(ChatGptProfile::hasUsedPlan());
         account->signIn();
         QVERIFY(!account->busy());
 
-        // A turn's own confirmation also keeps Automatic billing on the
-        // plan, as a headless run never checks the account.
-        QVERIFY(QFile::remove(ChatGptProfile::planMarker()));
-        accounts.openAiAuthMode = OpenAiAuthMode::ChatGpt;
         qputenv("SPEECHER_TEST_REFRESH", "1");
-        OpenAiTranscriptRefiner cleanup(nullptr);
+        OpenAiTranscriptRefiner cleanup;
         QSignalSpy answers(&cleanup, &TranscriptRefiner::completed);
         QSignalSpy errors(&cleanup, &TranscriptRefiner::failed);
         cleanup.refine("some text", {}, {}, {}, accounts);
         QTRY_COMPARE(answers.size() + errors.size(), 1);
         QVERIFY2(errors.isEmpty(), qPrintable(errors.value(0).value(0).value<ProviderFailure>().message));
         QCOMPARE(answers.first().first().toString(), QStringLiteral("    Corrected text.\n"));
-        QVERIFY(ChatGptProfile::hasUsedPlan());
 
         QVERIFY(QFile::remove(login));
         account->check(accounts);

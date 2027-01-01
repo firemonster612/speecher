@@ -6,6 +6,7 @@
 #include "core/SettingsStore.h"
 #ifdef Q_OS_LINUX
 #include "output/YdotoolSetup.h"
+#include "providers/BrowserSignIn.h"
 #include "providers/ChatGptAccount.h"
 #include "platform/KeywatchSetup.h"
 #include "platform/atspi/AtSpiAccess.h"
@@ -33,6 +34,22 @@ namespace {
 
 using Part = RemovalStep::Part;
 using Outcome = RemovalStep::Outcome;
+
+#ifdef Q_OS_LINUX
+// Speecher's own browser sign-ins, to ChatGPT, Gemini and Claude, and any
+// still under way.
+bool deleteSignIns(QString *error)
+{
+    if (!ChatGptAccount::deleteLocalData(error)) return false;
+    for (BrowserSignIn *account : {BrowserSignIn::gemini(), BrowserSignIn::claude()}) {
+        account->signOut();
+        if (account->error().isEmpty()) continue;
+        if (error) *error = account->error();
+        return false;
+    }
+    return true;
+}
+#endif
 
 // Runs a step that says why it failed and records how it went, done when it
 // went through.
@@ -75,10 +92,10 @@ std::optional<SpeecherRemoval::Steps> SpeecherRemoval::onThisComputer([[maybe_un
     };
     steps.settingsHideKeys = [controller] { return !controller->secretStore()->deletionMarkers().isEmpty(); };
     steps.deleteSettings = [controller](QString *error) {
-        return ChatGptAccount::deleteLocalData(error) && controller->settings()->deleteAll(error);
+        return deleteSignIns(error) && controller->settings()->deleteAll(error);
     };
     steps.deleteSettingsButMarkers = [controller](QString *error) {
-        return ChatGptAccount::deleteLocalData(error) && controller->settings()->deleteAllButDeletionMarkers(error);
+        return deleteSignIns(error) && controller->settings()->deleteAllButDeletionMarkers(error);
     };
     steps.programFile = QString::fromLocal8Bit(qgetenv("APPIMAGE"));
     return steps;

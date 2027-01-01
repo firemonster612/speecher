@@ -26,6 +26,7 @@ public:
     };
     struct Event {
         // Rejected permits a standard-speed retry before output; Failed does not.
+        // Complete may carry the last of the text.
         enum Kind { Ignore, Progress, Delta, Complete, Rejected, Failed };
         Kind kind = Ignore;
         QString text;

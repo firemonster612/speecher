@@ -33,7 +33,7 @@
 
 namespace speecher {
 
-void registerProviders(ProviderRegistry &registry, SecretStore *secrets, [[maybe_unused]] const LocalModelStore *localModels)
+void registerProviders(ProviderRegistry &registry, [[maybe_unused]] const LocalModelStore *localModels)
 {
 #ifdef SPEECHER_E2E_HOOKS
     // E2E-build-only hook: deterministic stub providers for the headless
@@ -92,7 +92,7 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, [[maybe
 #endif
     registry.registerRefinementProvider(
         {providerKey(ProviderId::OpenAi), QStringLiteral("ChatGPT"), true},
-        [secrets](QObject *parent) { return new OpenAiTranscriptRefiner(secrets, parent); });
+        [](QObject *parent) { return new OpenAiTranscriptRefiner(parent); });
     registry.registerRefinementProvider(
         {providerKey(ProviderId::Anthropic), QStringLiteral("Claude"), true},
         [](QObject *parent) { return new AnthropicTranscriptRefiner(parent); });

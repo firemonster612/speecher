@@ -24,7 +24,7 @@ The user presses a shortcut, clicks the tray or runs a command. A popup at the b
 
 ## Driving it
 
-The baseline checks use the stub on Linux and macOS. The Gemini check uses a real provider. On Windows a release build has no provider until someone signs in.
+The baseline checks use the stub on Linux and macOS. The Gemini and Claude checks use a real provider. On Windows a release build has no provider until someone signs in.
 
 ### CLI (Linux offscreen, Linux desktop, macOS)
 
@@ -42,22 +42,44 @@ Preconditions: baseline.
 
 ### Gemini dictation (Linux)
 
-Use an account authorized for the model. Set `SPE_WAV` to a short 16 kHz mono WAV with a distinctive phrase and a filler word. The launcher uses a temporary home. Configure the connection in that instance, or put an authenticated `agy` launcher on its PATH. Keep credentials out of the evidence directory.
+Use a Google account signed in to Antigravity. Set `SPE_WAV` to a short 16 kHz mono WAV with a distinctive phrase and a filler word. Keep credentials out of the evidence directory. Speecher renews a login with under 30 minutes left and writes it back, so give the instance a copy: a login CLI Proxy API or `agy` is using belongs to them.
 
-1. Run `$S up` and `$S doctor`. On **Models**, open the Gemini, ChatGPT and Claude panels. Check that each offers sign-in and has no model pickers or empty job sections. Check Gemini's star and connection choices. Close the panel, choose Helium for dictation on the page and check it leads **Cleanup** too. Check Undo restores both orders, then select Helium again. For an offscreen Antigravity run, export the following before launch.
+1. Put a copy of a CLI Proxy API `antigravity-*.json` in a private directory and launch with it:
 
    ```sh
    export SPE_INI='[stt]
    services="{\"order\":[\"gemini-ai\"]}"
    [refinement]
-   services="{\"order\":[\"gemini-ai\"]}"'
+   services="{\"order\":[\"gemini-ai\"]}"
+   [gemini]
+   signIn=cliproxy
+   [cliproxy]
+   oauthDir=/path/to/the/copy'
    ```
 
-2. Run `$S cli start`, wait for the clip to finish, then `$S cli stop`. At idle, compare `$S cli last` with `$S cli history --json --limit 1`. Expect the spoken phrase with cleanup applied. Check `$S log` for `speechProvider=gemini-ai refinementProvider=gemini-ai` and delivery without a separate refining state.
-3. Run `$S cli transcribe --headless --json --output none --raw "$SPE_WAV"`. Expect the original words. Switch only cleanup to a different supported model and repeat without `--raw`. Expect a separate refining step. Check the request model names and count in the provider log when available.
-4. Cancel a new dictation and verify history gained no entry. Run `$S down`. Record which connection and models actually answered. Repeat for each available connection.
-5. In a separate instance, use a test Antigravity CLI that reports signed in and put `e2e-stub` second for speech. Have the CLI report signed out before dictating. The popup should point to `agy login`, the backup should transcribe, and `$S cli providers` should show both Gemini jobs signed out.
-6. Repeat with Gemini only for cleanup, then with different Gemini models for speech and cleanup. Use `e2e-stub` as the backup for each job. Expect one login instruction on the receipt and no model request to the signed-out CLI.
+2. Run `$S cli start`, wait for the clip to finish, then `$S cli stop`. At idle, compare `$S cli last` with `$S cli history --json --limit 1`. Expect the phrase without its filler. `$S log` shows `speechProvider=gemini-ai refinementProvider=gemini-ai`, then `refining` and `gemini refinement request model=gemini-helium-low thinking=minimal`, about a second before `delivering`.
+3. Run `$S cli transcribe --headless --json --output none --raw "$SPE_WAV"`. Expect the original words, filler included. Add a name from the clip with `$S cli vocabulary add` and repeat: the name should be spelled your way more often. Transcribe a file over two minutes and check its text runs to the end.
+4. Set `signIn=cli` and put a test login under `/tmp/spe-<name>/home/.gemini/antigravity-cli/antigravity-oauth-token`. Choose a cleanup model that `agy` offers. Expect `antigravity cli session ready` during speech, then `antigravity cli refinement request`. Check that no `speecher-agy-*` directory remains. With an unsupported model or `SPEECHER_TEST_ANTIGRAVITY_INSTALLED=0`, expect `gemini refinement request`.
+5. Check **Models → Sign in with** against the [provider table](../../../../README.md#transcription). CLI Proxy API shows a folder and account picker. Browser sign-in opens the provider page and displays the account on return. **Sign out** removes it.
+6. Choose an audio model for speech. It should move to the front of cleanup too. Dictate and expect `gemini speech request` or `antigravity cli speech request`, then `delivering` without `refining`. Undo restores both orders. Choosing **Gemini transcription** leaves cleanup alone and logs `model=transcription`, then `refining`. A silent file should report `No speech was recognized`.
+7. With only an API key in `agy` and `{"modelProvider":"gemini"}` in its `settings.json`, check that both jobs show as signed in and list only CLI models, default first. An unavailable choice should use that default. Without either credential, expect `Run agy login to sign in to Gemini.` and transcription by the next service.
+
+### Claude dictation (Linux)
+
+Use a Claude plan's sign-in and a `SPE_WAV` with speech in it. Claude rotates refresh tokens, so renewing a copy signs its owner out: take `refresh_token` out of the copy, and use one whose `expired` is hours away.
+
+1. Put a copy of a CLI Proxy API `claude-*.json` in a private directory and launch with it, as for Gemini, with `claude` as the speech service, `anthropic` as the cleanup one and `[anthropic]` `signIn=cliproxy`.
+2. Dictate. `$S cli last` prints the phrase, and `$S log` shows `claude websocket opening url=wss://api.anthropic.com/…`, `connected`, then `anthropic refinement request … endpoint=https://api.anthropic.com/v1/messages`. With Fast selected, a plan without usage credits also logs `fast mode failed, retrying at standard speed`.
+3. For Claude Code, launch with `signIn=cli` and write `{"claudeAiOauth":{"accessToken":…,"expiresAt":<milliseconds>,"scopes":["user:inference"]}}` to `/tmp/spe-<name>/claude/.credentials.json`. Dictate with `claude` on `PATH`: `$S log` shows `claude code refinement request` and no `anthropic refinement request`. With a cleanup model that doesn't exist, both lines appear, in that order. With a `claude` that exits at once, `claude code session unavailable` and `anthropic refinement request` appear, and the next dictation within a minute has only the second. Launched with `SPEECHER_TEST_CLAUDE_INSTALLED=0`, only the second does. Then move the file away and dictate: `$S cli providers` shows both Claude jobs signed out with `Run claude and use /login to sign in to Claude.`
+
+### ChatGPT dictation (Linux)
+
+Use a Codex login whose token has days left, so nothing renews it: a renewal from a copy signs its owner out. `spe` gives the instance a Codex home of its own at `/tmp/spe-<name>/codex`; for a login in the keyring, or to check what Codex writes, run a copy of `spe` with `CODEX_HOME` pointed at the real home.
+
+1. Launch with `signIn=cli` under `[openai]`, `codex` as the speech service, `openai` as the cleanup one and a cleanup model Codex offers (`\"choices\":{\"openai\":{\"model\":\"gpt-6-luna\"}}` beside `order`). Put `auth.json` in the instance's Codex home.
+2. Dictate twice with `codex` on `PATH`. `$S log` shows `chatgpt request model=gpt-6-luna in the installed codex` each time, a little over a second before `delivering`, and `pgrep -af 'codex app-server'` shows the same process throughout. Codex's `config.toml`, `auth.json`, `sessions/` and `history.jsonl` stay as they were.
+3. Choose a model Codex lacks. Each request should run `in the helper`. With `openai_base_url` in the Codex home's `config.toml`, the helper's requests go to that address too. Kill the installed `codex app-server` instead, and the helper takes over for about a minute, then the log says `in the installed codex` again. Launched without `codex` on `PATH`, or with `SPEECHER_TEST_CODEX_INSTALLED=0`, only `in the helper` appears.
+4. Launch with `chatgpt-astra` as the speech service and `gpt-6.3-astra` as the cleanup model, and dictate twice. `$S cli last` prints the phrase, and `$S log` shows one `chatgpt request model=gpt-6.3-astra in the installed codex` for each, four to six seconds before `delivering`, with no `refining`. With `SPEECHER_TEST_CODEX_INSTALLED=0` and a build that has the bundled helper beside it, the same happens `in the helper`.
 
 ### Popup and paste (Linux desktop)
 

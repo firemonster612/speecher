@@ -50,7 +50,7 @@ QtObject {
         const group = groupOf(id)
         if (!group) return ""
         if (group.panel === "cloud" || group.id === "gemini-ai" || group.id === "chatgpt") return "service:" + group.id
-        return ({ claude: "anthropicAuthMode",
+        return ({ claude: "claudeSignIn",
                   computer: role === "speech" ? "speechLocalModel" : "localRunner",
                   servers: role === "speech" ? "speechEndpointUrl" : "refinementEndpointUrl" })[group.id] || ""
     }
@@ -82,10 +82,13 @@ QtObject {
 
     // Speech services ----------------------------------------------------------
 
-    readonly property bool openAiProxy: Settings.values.openAiAuthMode === "cliproxy"
-    // How to sign in to ChatGPT with the sign-in its panel chooses.
+    // How to sign in to Claude and ChatGPT with the sign-in each panel chooses.
+    readonly property string claudeSignIn: ({
+        cli: "Run `claude` and use /login, then check again.",
+        cliproxy: "Check your local CLI Proxy API account."
+    })[Settings.values.claudeSignIn] || "Continue with Claude in Speecher."
     readonly property string chatGptSignIn: ({
-        codex: "Sign in with `codex login`, then check again.",
+        cli: "Sign in with `codex login`, then check again.",
         cliproxy: "Check your local CLI Proxy API account."
     })[Settings.values.chatGptSignIn] || "Continue with ChatGPT in Speecher."
 
@@ -94,8 +97,7 @@ QtObject {
     // for. A service this table lacks, such as the test stub, shows its
     // label alone.
     readonly property var _services: ({
-        "gemini-ai": { icon: "gemini", help: "Transcribes and cleans up in one request when both jobs use the same model.",
-                       textShows: "Text after you stop", models: [] },
+        "gemini-ai": { icon: "gemini", help: "Uses your Google account.", textShows: "Text after you stop", models: [] },
         codex: { icon: "openai", help: "Streams a phrase at a time, %1.",
                  signIn: chatGptSignIn, textShows: "A phrase at a time",
                  models: [{ name: "GPT Live Transcribe", note: "Streams each phrase as you pause. Uses your ChatGPT plan." }] },
@@ -103,7 +105,7 @@ QtObject {
                            signIn: chatGptSignIn,
                            models: [{ name: astraName, note: "Text appears after you stop. It can clean up in the same request." }] },
         claude: { icon: "claude", help: "%1, automatic punctuation and numerals.",
-                  signIn: "Sign in to Claude Code in its desktop app or with /login in the claude CLI, then check again.", textShows: "Words as you speak",
+                  signIn: claudeSignIn, textShows: "Words as you speak",
                   models: [{ name: "Deepgram Nova 3", note: "Writes your words as you speak." }] },
         endpoint: { icon: "server", help: "Your server sets speed, accuracy and languages.",
                     textShows: "Text after you stop", models: [] },
@@ -134,11 +136,10 @@ QtObject {
         return streams(id) ? "Words as you speak" : "Text after you stop"
     }
     // Whether a service sends text while you speak, so the popup can show it.
-    // Astra returns text only after the dictation ends.
     function streams(id) {
         const source = modelSource("speech", id)
         if (source === "localModel") return !!(catalogModel(Models.localModelChoice) || {}).streams
-        return source === "fixed" && !isCloud(id) && !isAstraPlan(id)
+        return source === "fixed" && _service(id).textShows !== "Text after you stop"
     }
 
     // A provider's status beside it: its problem, as core says it, or Ready
@@ -211,11 +212,8 @@ QtObject {
     // A sign-in no check has vouched for: Check again asks, and Fix opens
     // the sign-in in case it is the problem.
     function unchecked(provider) { return provider.state === "unknown" && !!provider.signsIn }
-    // Which setup action to offer. Automatic with no working key offers
-    // browser sign-in before the user has chosen plan billing.
-    function usesChatGpt(id) {
-        return isAstraPlan(id) || (id === "openai" && !openAiKey() && !(openAiProxy && Settings.values.cliproxyBaseUrl))
-    }
+    // Whether a service runs on the ChatGPT sign-in and its account controls.
+    function usesChatGpt(id) { return isAstraPlan(id) || id === "openai" }
     function needsChatGpt(id) {
         return usesChatGpt(id) && (!Accounts.chatGpt.available || !Accounts.chatGpt.signedIn)
     }
@@ -369,11 +367,9 @@ QtObject {
     ]
 
     readonly property var _refiners: ({
-        "gemini-ai": { icon: "gemini", help: "Uses Antigravity CLI, CLI Proxy API or a Gemini API key." },
-        openai: { icon: "openai", help: "Uses your ChatGPT plan or an OpenAI API key.",
-                  signIn: "Continue with ChatGPT or add an OpenAI API key on Models." },
-        anthropic: { icon: "claude", help: "Runs Claude Code locally for each transcript.",
-                     signIn: "Install Claude Code and use /login in the CLI." },
+        "gemini-ai": { icon: "gemini", help: "Uses your Google account." },
+        openai: { icon: "openai", help: "Uses your ChatGPT plan.", signIn: chatGptSignIn },
+        anthropic: { icon: "claude", help: "Uses your Claude plan.", signIn: claudeSignIn },
         local: { icon: "cpu", help: "A model server running on this computer." },
         endpoint: { icon: "server", help: "Your own OpenAI- or Anthropic-compatible server." },
         quickcleanup: { icon: "eraser", help: "Removes filler words and fixes punctuation, in English, on this computer." },
@@ -394,29 +390,19 @@ QtObject {
         const known = Models.refinementProviders.find(p => p.id === id) || { id: id, label: id, state: "unknown", problem: "" }
         return Object.assign({ icon: "circle", help: "" }, _refiners[id], known, { refines: true })
     }
-    // Automatic can use a public API key before a plan is set up.
-    function openAiSource() {
-        return Settings.values.openAiAuthMode === Accounts.authModes.openAi.auto
-            ? Accounts.services.find(s => s.id === "openai")?.source || ""
-            : Settings.values.openAiAuthMode || ""
-    }
-    function openAiKey() {
-        return [Accounts.authModes.openAi.codexApiKey, Accounts.authModes.openAi.env,
-                Accounts.authModes.openAi.settings].includes(openAiSource())
-    }
     readonly property string astraName: "GPT-6.3 Astra"
     function isAstraPlan(id) { return id === "chatgpt-astra" }
     function astraSpeech(id, model) { return isAstraPlan(id) || id === "openai-api" && Models.isAstraModel(model || "") }
     // A speech choice that can handle cleanup in the same request.
     function pairedRefiner(id, model) {
-        if (id === "gemini-ai") return { service: id, model: model }
+        if (id === "gemini-ai" && model) return { service: id, model: model }
         if (astraSpeech(id, model)) return { service: "openai", model: "gpt-6.3-astra" }
         return null
     }
     function onePass(speechId, speechModel, refinerId, refinerModel) {
         const pair = pairedRefiner(speechId, speechModel)
-        return !!pair && pair.service === refinerId && (refinerId === "openai"
-            ? Models.isAstraModel(refinerModel || "") : pair.model === (refinerModel || Models.geminiModels[0].id))
+        return !!pair && pair.service === refinerId
+            && (refinerId === "gemini-ai" ? pair.model === refinerModel : Models.isAstraModel(refinerModel || ""))
     }
     // The speech service a dictation starts with when it handles both jobs,
     // or none while cleanup is off or a different model handles either job.
@@ -428,8 +414,8 @@ QtObject {
         const first = mainSpeech ? service(mainSpeech) : null
         const startsFirst = first && ["ready", "unknown", ""].includes(first.state)
         const speech = startsFirst ? first : running("speech")
-        return speech && onePass(speech.id, entryModel("speech", speech.id),
-                                 mainRefiner, entryModel("refinement", mainRefiner)) ? speech.id : ""
+        return speech && onePass(speech.id, savedModel("speech", speech.id),
+                                 mainRefiner, savedModel("refinement", mainRefiner)) ? speech.id : ""
     }
     readonly property bool cleansInSpeech: !!onePassService
     readonly property string astraPlanBilling: "Standard and Fast use your ChatGPT plan allowance."
@@ -438,14 +424,18 @@ QtObject {
             : "OpenAI bills the API separately from ChatGPT. Fast costs 2× the Standard rate.")
     }
     function onePassText(id, model) {
-        const name = id === "gemini-ai" ? modelName("speech", id, model) : astraName
-        return name + " transcribes and cleans up in one request."
+        return (id === "gemini-ai" ? modelName("speech", id, model) : astraName) + " transcribes and cleans up in one request."
     }
     readonly property string cleanupSummary: onePassText(onePassService, entryModel("speech", onePassService))
     // The cleanup row says the first sentence, the speech rows both.
     readonly property string astraPairing: "When you choose " + astraName + " for speech and cleanup, it does both in one request."
     readonly property string astraSpeechPairing: astraPairing + " With another cleanup model, Astra only transcribes."
     function astraSpeechHelp(id) { return astraNote(id) + " " + astraSpeechPairing }
+    // Gemini's own transcription runs while speech names no model.
+    readonly property string geminiTranscription: "Gemini transcription"
+    function geminiSpeechNote(model) {
+        return "Text appears after you stop." + (model ? " With the same model for cleanup, it does both in one request." : "")
+    }
 
     // The models Gemini, ChatGPT and Claude suggest, [{ id, label }]; none for
     // another service, whose model is typed or the runner's or server's.
@@ -474,6 +464,8 @@ QtObject {
     function modelChoices(role, id) {
         const named = models => models.map(m => ({ id: m, label: m }))
         if (modelSource(role, id) === "localModel") return downloadedModels
+        if (role === "speech" && id === "gemini-ai")
+            return (Models.geminiTranscribes ? [{ id: "", label: geminiTranscription }] : []).concat(Models.geminiSpeechModels)
         if (isCloud(id)) return cloud(id).models.map(m => ({ id: m.id, label: m.label }))
         if (id === "endpoint") return named((role === "speech" ? Models.speechEndpoint : Models.refinementEndpoint).models || [])
         if (id === "local") return named(chosenRunner ? chosenRunner.models : [])
@@ -587,12 +579,15 @@ QtObject {
     }
     // The model an entry runs, by id: the Local Model speech runs, a cloud
     // service's (its default while the entry names none), else the entry's
-    // own ("" for a speech service that names its model).
-    function entryModel(role, id) {
+    // own ("" for a speech service that names its model). Gemini's is what
+    // stands in where the sign-in doesn't offer the saved one.
+    function entryModel(role, id) { return id === "gemini-ai" ? serviceOf(role, id).runs || "" : savedModel(role, id) }
+    // The same as saved.
+    function savedModel(role, id) {
         const source = modelSource(role, id)
         if (source === "localModel") return Models.localModelChoice
         if (source === "fixed") return ""
-        if (id === "gemini-ai") return serviceOf(role, id).model
+        if (id === "gemini-ai") return serviceOf(role, id).model || ""
         return isCloud(id) ? cloud(id).model : entry(role, id).model || ""
     }
 

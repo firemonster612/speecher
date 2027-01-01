@@ -8,6 +8,14 @@
 #include <QStringDecoder>
 #include <windows.h>
 #include <wincred.h>
+#else
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusMetaType>
+#include <QDBusObjectPath>
+#include <QDBusVariant>
+#include <QMap>
 #endif
 
 namespace speecher {
@@ -27,16 +35,7 @@ static QByteArray keychainCommand(const QByteArray &operation, const QByteArray 
         value.replace("\"", "\\\"");
         return '\"' + value + '\"';
     };
-    const QByteArray command = operation + " -s " + quoted(service)
-        + " -a " + quoted(account) + ' ' + options + '\n';
-    // security's interactive reader has a 4096-byte buffer, including its NUL.
-    if (command.size() >= 4096) {
-        const QString cli = service == "Codex Auth" ? QStringLiteral("codex login")
-            : QStringLiteral("claude and use /login");
-        *error = QStringLiteral("macOS Keychain login is too large for automatic refresh; run %1").arg(cli);
-        return {};
-    }
-    return command;
+    return operation + " -s " + quoted(service) + " -a " + quoted(account) + ' ' + options + '\n';
 }
 
 static bool finishKeychainTool(QProcess &process, const QString &failure, QString *error)
@@ -60,6 +59,77 @@ static bool finishKeychainTool(QProcess &process, const QString &failure, QStrin
     }
     return true;
 }
+#elif !defined(Q_OS_WIN)
+namespace {
+
+constexpr int keyringTimeoutMs = 3000;
+
+// The Secret Service API's Secret struct, (oayays).
+struct KeyringSecret {
+    QDBusObjectPath session;
+    QByteArray parameters;
+    QByteArray value;
+    QString contentType;
+};
+
+QDBusArgument &operator<<(QDBusArgument &argument, const KeyringSecret &secret)
+{
+    argument.beginStructure();
+    argument << secret.session << secret.parameters << secret.value << secret.contentType;
+    argument.endStructure();
+    return argument;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &argument, KeyringSecret &secret)
+{
+    argument.beginStructure();
+    argument >> secret.session >> secret.parameters >> secret.value >> secret.contentType;
+    argument.endStructure();
+    return argument;
+}
+
+QDBusMessage callKeyring(const QString &path, const QString &interface, const QString &method,
+                         const QVariantList &arguments)
+{
+    QDBusMessage message = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.secrets"), path,
+                                                          QStringLiteral("org.freedesktop.Secret.") + interface, method);
+    message.setArguments(arguments);
+    return QDBusConnection::sessionBus().call(message, QDBus::Block, keyringTimeoutMs);
+}
+
+QDBusMessage callKeyring(const QString &method, const QVariantList &arguments)
+{
+    return callKeyring(QStringLiteral("/org/freedesktop/secrets"), QStringLiteral("Service"), method, arguments);
+}
+
+// The entry, unlocked, or empty without one. A keyring that asks for a
+// password to unlock reads as having none.
+QString keyringItem(const QByteArray &service, const QByteArray &account)
+{
+    qDBusRegisterMetaType<QMap<QString, QString>>();
+    qDBusRegisterMetaType<KeyringSecret>();
+    const QMap<QString, QString> attributes{{QStringLiteral("service"), QString::fromUtf8(service)},
+                                            {QStringLiteral("username"), QString::fromUtf8(account)}};
+    const QVariantList found = callKeyring(QStringLiteral("SearchItems"), {QVariant::fromValue(attributes)}).arguments();
+    if (found.size() != 2) return {};
+    const auto unlocked = qdbus_cast<QList<QDBusObjectPath>>(found.at(0));
+    if (!unlocked.isEmpty()) return unlocked.first().path();
+    const auto locked = qdbus_cast<QList<QDBusObjectPath>>(found.at(1));
+    if (locked.isEmpty()) return {};
+    const QDBusMessage opened =
+        callKeyring(QStringLiteral("Unlock"), {QVariant::fromValue(QList<QDBusObjectPath>{locked.first()})});
+    const auto items = qdbus_cast<QList<QDBusObjectPath>>(opened.arguments().value(0));
+    return items.isEmpty() ? QString() : items.first().path();
+}
+
+QDBusObjectPath keyringSession()
+{
+    return callKeyring(QStringLiteral("OpenSession"),
+                       {QStringLiteral("plain"), QVariant::fromValue(QDBusVariant(QString()))})
+        .arguments().value(1).value<QDBusObjectPath>();
+}
+
+} // namespace
 #endif
 
 QByteArray readNativeCredential([[maybe_unused]] const QByteArray &service, [[maybe_unused]] const QByteArray &account,
@@ -104,8 +174,14 @@ QByteArray readNativeCredential([[maybe_unused]] const QByteArray &service, [[ma
     }
     return value.toUtf8();
 #else
-    *error = QStringLiteral("Native credential storage is unavailable on this platform");
-    return {};
+    const QString item = keyringItem(service, account);
+    const QByteArray bytes = item.isEmpty() ? QByteArray()
+        : qdbus_cast<KeyringSecret>(callKeyring(item, QStringLiteral("Item"), QStringLiteral("GetSecret"),
+                                         {QVariant::fromValue(keyringSession())}).arguments().value(0)).value;
+    if (bytes.isEmpty()) {
+        *error = QStringLiteral("Speecher can't read the saved login. Unlock your keyring or sign in again.");
+    }
+    return bytes;
 #endif
 }
 
@@ -142,9 +218,17 @@ bool writeNativeCredential([[maybe_unused]] const QByteArray &service, [[maybe_u
     // Only security carries apple-tool:. Native or osascript writes change
     // the partition and break the owning CLI's next read. Keep secrets on
     // stdin and send one command only, so EOF retains that command's status.
+    // security's interactive reader takes 4096 bytes at most; past 4032,
+    // Claude Code passes the entry as arguments, and so does this.
+    const bool fitsStdin = command.size() <= 4032;
     QProcess process;
-    process.start(QStringLiteral("/usr/bin/security"), {QStringLiteral("-i")});
-    process.write(command);
+    process.start(QStringLiteral("/usr/bin/security"),
+                  fitsStdin ? QStringList{QStringLiteral("-i")}
+                            : QStringList{QStringLiteral("add-generic-password"), QStringLiteral("-U"),
+                                          QStringLiteral("-a"), QString::fromUtf8(account), QStringLiteral("-s"),
+                                          QString::fromUtf8(service), QStringLiteral("-X"),
+                                          QString::fromLatin1(bytes.toHex())});
+    if (fitsStdin) process.write(command);
     process.closeWriteChannel();
     return finishKeychainTool(process,
                               QStringLiteral("Speecher can't save the refreshed login. Unlock your Keychain, then try again."),
@@ -167,8 +251,27 @@ bool writeNativeCredential([[maybe_unused]] const QByteArray &service, [[maybe_u
     if (!saved) *error = QStringLiteral("Could not save refreshed Windows Credential Manager login (%1)").arg(status);
     return saved;
 #else
-    *error = QStringLiteral("Native credential storage is unavailable on this platform");
-    return false;
+    const QString item = keyringItem(service, account);
+    const KeyringSecret secret{keyringSession(), {}, bytes, QStringLiteral("text/plain")};
+    const bool saved = !item.isEmpty()
+        && callKeyring(item, QStringLiteral("Item"), QStringLiteral("SetSecret"), {QVariant::fromValue(secret)}).type()
+            == QDBusMessage::ReplyMessage;
+    if (!saved) *error = QStringLiteral("Speecher can't save the refreshed login. Unlock your keyring, then try again.");
+    return saved;
+#endif
+}
+
+void removeNativeCredential([[maybe_unused]] const QByteArray &service, [[maybe_unused]] const QByteArray &account)
+{
+#ifdef Q_OS_MACOS
+    QString error;
+    const QByteArray command = keychainCommand("delete-generic-password", service, account, {}, &error);
+    if (command.isEmpty()) return;
+    QProcess process;
+    process.start(QStringLiteral("/usr/bin/security"), {QStringLiteral("-i")});
+    process.write(command);
+    process.closeWriteChannel();
+    finishKeychainTool(process, {}, &error);
 #endif
 }
 

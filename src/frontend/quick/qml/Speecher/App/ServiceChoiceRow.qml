@@ -38,14 +38,13 @@ Column {
     readonly property var efforts: speech || place < 0 || (modelData === "endpoint" && Settings.values.refinementEndpointFormat === "anthropic")
         ? [] : refineSpec.effortOptions[modelData] || []
     readonly property bool speedFromSpeech: modelData === "openai" && ModelText.mainRefiner === modelData && ModelText.cleansInSpeech
-    readonly property bool choosesSpeed: astraSpeech || (!speech && !keyBilling
-        && (modelData === "openai" || (modelData === "anthropic"
-            && Settings.values.anthropicAuthMode === Accounts.authModes.anthropic.cliproxy)))
+    // Claude Code ignores Claude's speed, but any cleanup it can't do goes
+    // to Anthropic with the token, at this speed.
+    readonly property bool choosesSpeed: astraSpeech || (!speech && (modelData === "openai" || modelData === "anthropic"))
     // Whether the catalog row needs room for choices under its note.
     readonly property bool hasControls: efforts.length > 0 || choosesSpeed || choosesLanguage
     readonly property bool astraSpeech: speech && ModelText.astraSpeech(modelData, entry.model)
     readonly property bool astraText: modelData === "openai" && Models.isAstraModel(entry.model || "")
-    readonly property bool keyBilling: modelData === "openai" && ModelText.openAiKey()
     // The Local Model speech runs, which choosing marks chosen.
     readonly property bool localSpeech: ModelText.modelSource(role, modelData) === "localModel"
     readonly property bool choosesModel: ModelText.choosesModel(role, modelData)
@@ -167,20 +166,19 @@ Column {
     }
     Reveal {
         width: parent.width
-        open: (!choice.compact && choice.astraSpeech) || choice.speedFromSpeech || choice.keyBilling
+        open: (!choice.compact && choice.astraSpeech) || choice.speedFromSpeech
         Txt {
             width: parent.width
             topPadding: Theme.space2
             variant: "small"
             tone: "secondary"
             wrapMode: Text.WordWrap
-            text: choice.speech ? ModelText.astraSpeechHelp(choice.modelData)
-                : choice.speedFromSpeech ? choice.refineSpec.speedFromSpeech : choice.refineSpec.apiSpeed
+            text: choice.speech ? ModelText.astraSpeechHelp(choice.modelData) : choice.refineSpec.speedFromSpeech
         }
     }
     Reveal {
         width: parent.width
-        open: choice.modelData === "openai" && !choice.astraText && !choice.keyBilling && choice.entry.speed === "ultrafast"
+        open: choice.modelData === "openai" && !choice.astraText && choice.entry.speed === "ultrafast"
         Notice {
             indicator: "icon"
             variant: "small"

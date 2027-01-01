@@ -214,8 +214,6 @@ ServerSettings SettingsCodecs::refinementServer() const
 
 void SettingsCodecs::setRefinementServer(const ServerSettings &value)
 {
-    // Retired: which key the server sends follows from its address.
-    m_settings.remove(SettingsKeys::RefinementEndpointUseCliproxyKey);
     m_settings.setValue(SettingsKeys::RefinementEndpointFormat,
                         value.format == QStringLiteral("anthropic") ? value.format : QStringLiteral("openai"));
     m_settings.setValue(SettingsKeys::RefinementEndpointBaseUrl, withoutTrailingSlashes(value.baseUrl));
@@ -835,7 +833,8 @@ QString SettingsCodecs::cliproxyOauthDir() const
         QDir::homePath() + QStringLiteral("/.local/share/cliproxy-api/oauth"),
     };
     for (const QString &candidate : candidates) {
-        if (!QDir(candidate).entryList({QStringLiteral("claude-*.json"), QStringLiteral("codex-*.json")},
+        if (!QDir(candidate).entryList({QStringLiteral("claude-*.json"), QStringLiteral("codex-*.json"),
+                                        QStringLiteral("antigravity-*.json")},
                                        QDir::Files).isEmpty()) {
             return candidate;
         }
@@ -852,6 +851,8 @@ QString defaultClaudeCredentialsPath()
 {
     QString configDir = qEnvironmentVariable("CLAUDE_CONFIG_DIR");
     if (configDir.isEmpty()) configDir = QDir::homePath() + QStringLiteral("/.claude");
+    // As Claude Code spells it, whatever the shell typed.
+    configDir = configDir.normalized(QString::NormalizationForm_C);
     return QDir(configDir).filePath(QStringLiteral(".credentials.json"));
 }
 

@@ -97,7 +97,7 @@ private slots:
         QCOMPARE(ratingValues(ProviderRole::Refinement, id), QList<double>({6.5, 10.0}));
 
         ProviderRegistry registry;
-        registerProviders(registry, nullptr, nullptr);
+        registerProviders(registry, nullptr);
         QVERIFY(!providerIds(registry.speechProviders()).contains(id));
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
         QCOMPARE(defaultRefinementServices().order, QStringList({QStringLiteral("gemini-ai"), id}));

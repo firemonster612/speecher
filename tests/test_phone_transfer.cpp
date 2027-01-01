@@ -63,7 +63,7 @@ AppSettings sampleSettings()
         {QStringLiteral("custom_rule_british"), QStringLiteral("British"), QStringLiteral("Use British spelling."), true},
         {QStringLiteral("custom_rule_short"), QStringLiteral("Short"), QString(), false}};
     // Credentials, which must never leave the computer.
-    settings.accounts.cliproxyApiKey = QStringLiteral("proxy-secret");
+    settings.refinement.server.apiKey = QStringLiteral("refinement-secret");
     settings.speech.server.apiKey = QStringLiteral("speech-secret");
     return settings;
 }

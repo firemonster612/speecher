@@ -114,7 +114,7 @@ Column {
             }
             Reveal {
                 open: signIn.cliproxy
-                CliproxySection { objectName: "signInCliproxy"; serverOnly: signIn.gemini }
+                CliproxySection { objectName: "signInCliproxy" }
             }
             Repeater {
                 model: ["speech", "refinement"].reduce((jobs, role) => jobs.concat(
@@ -223,8 +223,7 @@ Column {
                         inset: 0
                         ruled: false
                         text: ModelsCatalog.cloudText.removeQuestion(panel.cloud.label)
-                        detail: cloudPanel.removeRefusal || (panel.groupId === "gemini"
-                            ? ModelsCatalog.cloudText.removeGemini : ModelsCatalog.cloudText.removeBody)
+                        detail: cloudPanel.removeRefusal || ModelsCatalog.cloudText.removeBody
                         confirmText: ModelsCatalog.cloudText.remove
                         cancelText: Words.cancel
                         onCancelled: cloudPanel.confirmingRemove = false

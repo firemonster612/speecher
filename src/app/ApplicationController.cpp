@@ -120,7 +120,7 @@ ApplicationController::ApplicationController(bool popupOnly,
             this, &ApplicationController::globalShortcutRegistrationFinished);
     m_secrets->migrateSettingsFallbacks();
     m_secrets->prefetch();
-    registerProviders(*m_providers, m_secrets, m_localModels);
+    registerProviders(*m_providers, m_localModels);
     m_localSetup = new LocalSetup(*m_settings, *m_providers, *m_localModels, this);
     m_reachability = new NetworkReachability(this);
     m_reachability->watchSystem();

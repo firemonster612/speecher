@@ -541,8 +541,8 @@ void FileTranscriptionSession::refine(const QString &text)
 {
     const SpeechSettings speech = m_stream->speechSettings();
     const QString id = speech.services.main();
-    m_current.speechLabel = id == providerKey(ProviderId::Gemini) ? geminiLabel(speech.services)
-                                                                 : m_providers->speechProviderLabel(id);
+    m_current.speechLabel = id == providerKey(ProviderId::Gemini) && !speechModel(speech).isEmpty()
+        ? geminiLabel(speech.services) : m_providers->speechProviderLabel(id);
     const bool cleanedUp = m_stream->attempts()->cleanedUp();
     if (!cleanedUp) {
         m_current.raw = text;

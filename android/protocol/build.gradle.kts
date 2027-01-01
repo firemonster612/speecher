@@ -5,7 +5,19 @@ plugins {
     alias(libs.plugins.animalsniffer)
 }
 
+val antigravityClients =
+    tasks.register<Exec>("antigravityClients") {
+        val script = rootProject.file("../scripts/antigravity_clients.py")
+        val output = layout.buildDirectory.dir("generated/antigravity")
+        inputs.file(script)
+        outputs.dir(output)
+        val python =
+            if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+        commandLine(python, script, output.get().file("AntigravityClients.kt").asFile)
+    }
+
 kotlin {
+    sourceSets.main { kotlin.srcDir(antigravityClients) }
     jvmToolchain(21)
     compilerOptions { allWarningsAsErrors = true }
 }

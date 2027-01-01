@@ -466,7 +466,7 @@ int main(int argc, char **argv)
         SettingsStore settings;
         LocalModelStore localModels;
         ProviderRegistry providers;
-        registerProviders(providers, settings.secrets(), &localModels);
+        registerProviders(providers, &localModels);
         if (decision.transcribeFiles == QStringList{kStdinFile}) {
             if (stdinIsTerminal()) {
                 std::cerr << "transcribe - reads audio piped to stdin, not a terminal\n";
@@ -488,7 +488,7 @@ int main(int argc, char **argv)
         SettingsStore settings;
         LocalModelStore localModels;
         ProviderRegistry providers;
-        registerProviders(providers, settings.secrets(), &localModels);
+        registerProviders(providers, &localModels);
         AudioInput *microphone =
             microphoneAccessGranted(*platform, &app) ? platform->createAudioInput(&settings, &app) : nullptr;
         const bool enterStops = installListenStopHandlers();

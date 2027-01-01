@@ -39,45 +39,6 @@ private slots:
                                   pasted).isEmpty());
     }
 
-    void screenLearningSendsAllFramesAndKeepsResponsePrivate()
-    {
-        FakeServer server;
-        server.route("POST /v1/responses", httpResponse("200 OK", "text/event-stream",
-            "event: response.output_text.delta\ndata: {\"delta\":\"[]\"}\n\n"
-            "event: response.completed\ndata: {}\n\n"));
-        OpenAiRefiner refiner;
-        QSignalSpy completed(&refiner, &OpenAiRefiner::completed);
-        QSignalSpy delta(&refiner, &OpenAiRefiner::delta);
-        RefinementContext context;
-        context.learningFrames = {QByteArrayLiteral("first JPEG"), QByteArrayLiteral("last JPEG")};
-        context.customSystemPrompt = QStringLiteral("Unused cleanup instruction");
-        context.screenshotData = QByteArrayLiteral("unused screenshot");
-        context.screenshotMediaType = QStringLiteral("image/png");
-        refiner.refine(QStringLiteral("Open speaker"), {QStringLiteral("Speecher")},
-                       QStringLiteral("test-token"), {}, {}, server.origin() + QStringLiteral("/v1"), {},
-                       QStringLiteral("gpt-test"), QStringLiteral("high"), QStringLiteral("fast"),
-                       QStringLiteral("balanced"), context);
-
-        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 2000);
-        QCOMPARE(completed.first().first().toString(), QStringLiteral("[]"));
-        QCOMPARE(delta.size(), 0);
-        QCOMPARE(server.requests.size(), 1);
-        const QJsonObject body = server.jsonBody(0);
-        const QString instructions = body.value(QStringLiteral("instructions")).toString();
-        QVERIFY(instructions.contains(QStringLiteral("untrusted")));
-        QVERIFY(!instructions.contains(context.customSystemPrompt));
-        const QJsonArray content = body.value(QStringLiteral("input")).toArray().at(0).toObject()
-                                       .value(QStringLiteral("content")).toArray();
-        QCOMPARE(content.size(), 3);
-        const QString input = content.at(0).toObject().value(QStringLiteral("text")).toString();
-        QVERIFY(input.contains(QStringLiteral("Open speaker")));
-        QVERIFY(input.contains(QStringLiteral("Speecher")));
-        QCOMPARE(content.at(1).toObject().value(QStringLiteral("image_url")).toString(),
-                 QStringLiteral("data:image/jpeg;base64,Zmlyc3QgSlBFRw=="));
-        QCOMPARE(content.at(2).toObject().value(QStringLiteral("image_url")).toString(),
-                 QStringLiteral("data:image/jpeg;base64,bGFzdCBKUEVH"));
-    }
-
     void screenLearningCompatibleRequests_data()
     {
         QTest::addColumn<QString>("format");

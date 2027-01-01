@@ -174,7 +174,7 @@ const QStringList kDictationChoices{QStringLiteral("--format"), QStringLiteral("
 CompletionChoices completionChoices()
 {
     ProviderRegistry registry;
-    registerProviders(registry, nullptr, nullptr);
+    registerProviders(registry, nullptr);
     return {sortedProviderIds(registry.speechProviders()), sortedProviderIds(registry.refinementProviders()),
             knownSpokenLanguages()};
 }
@@ -274,7 +274,7 @@ QList<CliCommand> cliCommands()
 QString cliHelpText()
 {
     ProviderRegistry registry;
-    registerProviders(registry, nullptr, nullptr);
+    registerProviders(registry, nullptr);
     const QString separator = QStringLiteral(", ");
     return QString::fromUtf8(kHelp)
         .arg(sortedProviderIds(registry.speechProviders()).join(separator),

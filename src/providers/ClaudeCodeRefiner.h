@@ -2,6 +2,8 @@
 
 #include "providers/TranscriptRefiner.h"
 
+#include <QDeadlineTimer>
+
 class QJsonObject;
 
 namespace speecher {
@@ -18,7 +20,9 @@ public:
     // Starts an idle session for the selected model so refine() does not wait for it.
     std::optional<PreparationJob> createRefreshJob(const RefinementSettings &settings,
                                                    const AccountSettings &accounts) override;
-    // Reports why the idle session could not start, at most once per failure.
+    // Why Claude Code could not start, for the minute it is then left alone.
+    std::optional<ProviderFailure> startFailure() const;
+    // As createRefreshJob, then returns startFailure().
     std::optional<ProviderFailure> prepare(const RefinementSettings &settings,
                                            const AccountSettings &accounts) override;
     void refine(const QString &rawTranscript,
@@ -28,19 +32,26 @@ public:
                 const AccountSettings &accounts) override;
     void cancel() override;
 
+signals:
+    // Instead of failed(), for a prompt Claude Code never took: it doesn't
+    // have the model, or didn't start (startFailure).
+    void modelNotFound(const QString &model);
+    void unavailable();
+
 private:
     class Process;
 
     void warm(const ServiceChoice &choice);
     void sendPrompt();
-    void readOutput(Process *process, bool atExit = false);
+    void readOutput(Process *process);
     void handleMessage(const QJsonObject &message);
     void fail(ProviderFailure failure);
     void stopProcess();
 
     Process *m_process = nullptr;
     QStringList m_arguments;
-    std::optional<ProviderFailure> m_startupFailure;
+    std::optional<ProviderFailure> m_startFailure;
+    QDeadlineTimer m_retry;
 };
 
 } // namespace speecher

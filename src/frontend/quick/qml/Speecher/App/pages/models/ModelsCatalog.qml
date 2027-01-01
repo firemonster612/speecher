@@ -72,6 +72,9 @@ QtObject {
             return (s.models || []).slice(0, 1).map(m => row("", m.name, { note: m.note, bars: ModelText.bars(Models.speechRatings[id]),
                                                                            languages: s.languages || [] }))
         }
+        if (role === "speech" && id === "gemini-ai")
+            return withEntry(ModelText.modelChoices(role, id).map(m => row(m.id, m.label, {
+                note: ModelText.geminiSpeechNote(m.id), bars: m.id ? null : ModelText.bars(Models.speechRatings[id]) })))
         // A server's, as its check lists them or as typed.
         if (role === "speech") return withEntry(ModelText.modelChoices(role, id).map(m => row(m.id, m.label)))
         const rated = Models.refinementRatings[id]
@@ -244,7 +247,6 @@ QtObject {
         remove: "Remove service",
         removeQuestion: name => "Remove " + name + "?",
         removeBody: "Its saved API key is deleted and it leaves the speech order.",
-        removeGemini: "This removes Google Gemini from the speech order and deletes the API key and server address shared with Gemini dictation and cleanup.",
         removeAfterSetup: "You can remove this service once setup is closed.",
         anyLanguage: "Any language"
     })
@@ -302,7 +304,7 @@ QtObject {
         unused: job => "None of its models is used for " + job.toLowerCase() + ".",
         noModels: "No models listed for this job yet.",
         serverEmpty: "Add your server's address and test it, and Speecher lists its models here.",
-        cliproxyLine: "Server for Gemini, ChatGPT and Claude. ChatGPT and Claude can also use local accounts.",
+        cliproxyLine: "Local accounts for ChatGPT, Gemini and Claude.",
         setUp: "Set up",
         // A row's action and its state.
         use: "Use",

@@ -35,7 +35,7 @@ public:
     bool signingOut() const { return m_action == Action::Logout; }
     bool signedIn() const { return m_signedIn; }
     // The sign-in last checked.
-    ChatGptSignIn method() const { return m_accounts.chatGptSignIn; }
+    SignInMethod method() const { return m_accounts.chatGptSignIn; }
     QString label() const { return m_label; }
     QString error() const { return m_error; }
 
@@ -56,7 +56,7 @@ private:
     void handleNotification(const QString &method, const QJsonObject &params);
     void readAccount(const QJsonObject &info);
     void finish(const QString &error = {});
-    bool managed() const { return m_accounts.chatGptSignIn == ChatGptSignIn::Speecher; }
+    bool managed() const { return m_accounts.chatGptSignIn == SignInMethod::Speecher; }
 
     CodexAppServer m_server;
     AccountSettings m_accounts;

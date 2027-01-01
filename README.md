@@ -12,14 +12,14 @@
 
 Speecher needs one way to turn speech into text:
 
-- [Gemini Helium](#gemini-for-speech-and-cleanup) through Antigravity CLI, CLI Proxy API or a Gemini API key. New installs use Helium for speech and cleanup.
+- [Gemini](#gemini-for-speech-and-cleanup) with a Google account, through your browser, Antigravity CLI or CLI Proxy API. New installs use it for speech and cleanup.
 - A ChatGPT plan with Astra access. [Sign in once in Speecher](#gpt-63-astra-for-speech) for speech and text cleanup. Desktop releases include everything you need.
-- For live text as you speak, the same ChatGPT sign-in (GPT Live Transcribe), or a Claude Voice sign-in.
+- For live text as you speak, the same ChatGPT sign-in (GPT Live Transcribe), or Claude Voice with a [Claude sign-in](#claude-for-speech-and-cleanup).
 - An OpenAI API key for GPT Transcribe or GPT-6.3 Astra, or a key for another cloud speech service.
 - A Local Model, which the setup assistant downloads and which runs on your computer with no account. Release packages include local speech; a source build needs `-DSPEECHER_WITH_LOCAL_SPEECH=ON` (see [Build](#build)).
 - Your own speech server, set up on the Models page.
 
-For live speech, Speecher can refresh expired OAuth logins and save rotated tokens back to the selected store. macOS Codex Keychain logins and oversized Claude Keychain entries require the owning CLI to refresh them.
+For live speech, Speecher can refresh expired OAuth logins and save rotated tokens back to the selected store.
 
 ```sh
 # Arch
@@ -166,7 +166,7 @@ Add `--language <code>` to `toggle` or `start` to dictate one session in another
 
 ## Android
 
-Speecher for Android is a dictation keyboard with a button that docks beside your usual keyboard. Tap the button, speak, then insert the text into the field you were typing in. It transcribes with your own ChatGPT or Claude account, signed in on the phone, or with your key for a cloud speech service. It is not on the Play Store.
+Speecher for Android is a dictation keyboard with a button that docks beside your usual keyboard. Tap the button, speak, then insert the text into the field you were typing in. Sign in to ChatGPT, Claude or Gemini in your browser, import a CLI Proxy API account file, or add a cloud speech key. It is not on the Play Store.
 
 1. Download `Speecher-<version>.apk` from the newest [`android-v*` release](https://github.com/firemonster612/speecher/releases) on the phone and open it. Allow your browser to install unknown apps when Android asks.
 2. Open Speecher and work through the setup list: sign in, allow the microphone, turn on the Speecher keyboard, and turn on the dictation button.
@@ -188,6 +188,8 @@ cmake -S . -B build -G Ninja -DSPEECHER_BUILD_TESTS=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
+
+The desktop and Android builds use Python 3 to download [CLI Proxy API v8.2.0](https://github.com/router-for-me/CLIProxyAPI/releases/tag/v8.2.0)'s public Antigravity OAuth client settings on the first build. The build checks the file against a pinned SHA-256 digest.
 
 For ChatGPT speech and text cleanup, desktop releases include OpenAI’s standalone Codex app server. To bundle it in a source build, configure with `-DSPEECHER_BUNDLE_CODEX_APP_SERVER=ON` and run `cmake --install build` after building. Speecher looks for the helper beside its executable and can also use an installed Codex CLI.
 
@@ -374,40 +376,21 @@ On Windows, uninstall Speecher from **Settings > Apps > Installed apps**.
 
 ## Transcription
 
-On the Models page, open the service panel to connect Gemini, sign in to Claude or ChatGPT, add a cloud speech service's API key or set up your own server. Choose a model from the list on the page. The cloud speech services are AssemblyAI, Azure OpenAI, Azure Speech, Cohere, Deepgram, DeepInfra, ElevenLabs, Google Gemini, Groq, Mistral, OpenAI API, OpenRouter, Speechmatics, Together AI and xAI; Speecher tries each job's order first to last. The setup assistant reads the same provider registry, so newly registered transcription services appear in both places without separate wizard changes.
+On **Models**, open ChatGPT, Claude or Gemini and choose **Sign in with**. Each account covers both speech and cleanup. Speecher tries your selected services in order.
 
-ChatGPT has one sign-in, under **Models → ChatGPT → Sign in with**, for all its models: [GPT-6.3 Astra](#gpt-63-astra-for-speech), **GPT Live Transcribe**, plan text cleanup and `speecher live`. Choose how Speecher signs in:
+| Sign in with | ChatGPT | Claude | Gemini |
+| --- | --- | --- | --- |
+| Your browser | Continue with ChatGPT | Continue with Claude | Continue with Google |
+| Installed CLI | Codex CLI (`codex login`) | Claude Code (`/login` in `claude`) | Antigravity CLI (`agy login`) |
+| CLI Proxy API | Codex account file | Claude account file | Antigravity account file |
 
-- **Your browser**: Speecher keeps its own sign-in. Choose **Continue with ChatGPT** and finish in the browser.
-- **Codex CLI**: Speecher uses the login from `codex login` and renews it as the Codex CLI does.
-- **CLI Proxy API**: Speecher uses a local CLI Proxy API account file, chosen under **Account**.
+For CLI Proxy API, select the folder and account. For an API key, add a cloud speech service or use **Your servers**.
 
-For the Codex CLI and CLI Proxy API, Speecher passes the access token to its private Codex helper for Astra and plan cleanup. The helper keeps no copy. Codex marks this way of signing in as experimental, so a future helper version may change it. Text cleanup billing is a separate setting.
+With a CLI login, Speecher starts a private session while you speak. It uses the CLI for supported cleanup and audio models, including [Astra](#gpt-63-astra-for-speech). If the CLI can't start or lacks the model, Speecher uses the account token. Dedicated speech services use the token directly.
 
-GPT Live Transcribe streams phrases as you pause. With **Transcribe again for accuracy** enabled, it also sends the complete dictation to **GPT Transcribe** when you stop.
+ChatGPT uses temporary Codex threads without tools or history. The bundled helper handles token requests for cleanup and Astra. With a Codex login, Speecher respects `CODEX_HOME` and `openai_base_url`. If Codex encrypts its keyring login on Windows, set `cli_auth_credentials_store = "file"` in `config.toml` and run `codex login` again. See [macOS Keychain prompts](docs/macos.md#cli-login-keychain-prompts).
 
-With the Codex CLI, Speecher reads `auth.json` inside `CODEX_HOME`, or `~/.codex` when unset. If the
-file is absent, it reads Codex's native login from macOS Keychain or Windows
-Credential Manager. An unreadable or malformed file does not select the native
-login. This file-first policy is independent of Codex's `cli_auth_credentials_store`
-configuration. Linux currently supports the file store.
-
-Native entries use service `Codex Auth` and account `cli|` followed by the first
-16 SHA-256 hex characters of the canonical Codex home path. On Windows, the
-target is `<account>.Codex Auth` and the password blob is UTF-16LE. OAuth refresh
-writes back to the selected file or Windows Credential Manager entry and
-preserves unknown fields. It checks for a login or logout that happened during
-the OAuth request before writing. A native refresh never creates an `auth.json`
-file.
-
-On macOS, Speecher only reads Codex Keychain entries. Refresh them with
-`codex login`; Speecher rejects automatic refresh before contacting OAuth so it
-does not change the native entry's ownership. File-based Codex refresh still
-works. See [macOS Keychain details](docs/macos.md#cli-login-keychain-prompts).
-
-Refresh preflight checks the compact document and known output fields against
-store limits. A provider can still return larger tokens. If the final document
-no longer fits after token rotation, sign in again with the owning CLI.
+**GPT Live Transcribe** streams phrases as you pause. Enable **Transcribe again for accuracy** to send the full recording to **GPT Transcribe** when you stop.
 
 Native binaries use one stable user socket, so the desktop app and CLI shortcut talk to the same instance after `make install`. AppImages have their own stable socket because their internal mounted path changes on each launch.
 
@@ -417,7 +400,7 @@ In **Vocabulary → Learning from your edits**, choose **Off**, **Accessibility*
 
 On Linux, **Screen + AI** uses the XDG ScreenCast portal and PipeWire. Choose an image-capable model independently of cleanup, exclude any apps you want to skip, then choose a source in the desktop picker. Share again after restarting Speecher or changing providers.
 
-Screen learning uses the selected provider's cleanup connection. For a ChatGPT plan, sign in under **Models → ChatGPT**. For Claude Code, sign in to the Claude CLI. A configured proxy or custom server must accept image input.
+Screen learning uses the selected provider's cleanup connection. For a ChatGPT plan, sign in under **Models → ChatGPT**. For Claude, sign in under **Models → Claude**. A configured proxy or custom server must accept image input.
 
 - **Share window** uses Tesseract locally to check for the pasted text in the first image. If it cannot find the passage, Speecher skips the request. The check can miss small text or non-English scripts, and the same passage in two windows can match both.
 - **Share monitor** on Plasma crops each image to the focused window. It needs both monitor and window bounds. Moving or resizing the window ends observation. Notifications and other windows overlapping that area can appear in the images.
@@ -428,11 +411,11 @@ When the view changes, Speecher sends the pasted text, applicable vocabulary hin
 
 ## Refinement
 
-New installs use Gemini Helium for speech and cleanup. Speecher keeps your saved service orders on upgrade. Change either job on the Models page. The default style is `Balanced` with adaptive Markdown-compatible output. Refinement is built from composable rules: always-on preservation rules, cumulative level rules, output-style rules, and conflict-resolution rules.
+New installs use Gemini for speech and cleanup. Speecher keeps your saved service orders on upgrade. Change either job on the Models page. The default style is `Balanced` with adaptive Markdown-compatible output. Refinement is built from composable rules: always-on preservation rules, cumulative level rules, output-style rules, and conflict-resolution rules.
 
 Anthropic refinement defaults to Claude Opus 5.5. The Settings model picker shows one simple display name per built-in Claude model, such as Claude Opus 5.5, Claude Opus 5, Claude Sonnet 5.5, and Claude Haiku 5.5. It intentionally excludes Fable 5 and Mythos 5 after their June 13, 2026 access suspension. The field is editable for newer or account-specific model IDs.
 
-Refinement effort is configurable per provider. OpenAI effort maps to `reasoning.effort` on the Responses API and defaults to `none` with GPT-6 Luna. Claude Code takes the selected effort through `--effort`. For a configured CLI Proxy API server, Speecher sends the effort supported by the selected Claude model. Anthropic effort defaults to `low`.
+Refinement effort is configurable per provider. ChatGPT effort defaults to `none` with GPT-6 Luna. Anthropic effort defaults to `low`.
 
 Settings also includes output controls for choosing how Speecher delivers text, including setup for typing directly into focused text fields. When virtual-keyboard paste is enabled, Speecher can optionally restore the previous clipboard contents after delivery.
 
@@ -460,15 +443,13 @@ Technical text is preserved more literally. Commands, paths, URLs, environment v
 
 ### Gemini for speech and cleanup
 
-In **Models → Gemini → Sign in with**, choose how Speecher reaches Gemini.
+[Sign in to Gemini](#transcription) to use **Gemini transcription**. Antigravity transcribes with your vocabulary after you stop. Speecher splits recordings over two minutes at pauses and sends the transcript to your cleanup model.
 
-- **Antigravity CLI** uses the installed `agy` and its own sign-in. Run `agy login` to sign in, then use the refresh button in the Gemini panel to check your sign-in. Helium uses `gemini-api://gemini-helium`, which needs a Gemini API connection in the CLI. Other models use their names in `agy models`. Speecher gives the CLI a private temporary directory with the recording and any screenshot you opted to include. The CLI's own history settings apply.
-- **CLI Proxy API** uses the server URL and server key shared with the other services. The server needs to offer the model on its Gemini API. Check `GET /v1beta/models` for availability.
-- **Gemini API key** shares the [Google AI Studio key](https://aistudio.google.com/apikey) and server address with the Google Gemini speech service. Removing that service clears both. Direct requests use Google's [audio input](https://ai.google.dev/gemini-api/docs/audio) with a 20 MB limit including encoded audio, instructions and images.
+For transcription and cleanup in one request, choose an audio model under **Models → Speech to text → Gemini**. Speecher also puts it first for cleanup. Choose a different cleanup model to separate the two steps. Audio models take up to seven minutes per request.
 
-Choosing a Gemini speech model also puts it first for cleanup. With cleanup enabled and the same model first for both jobs, Speecher applies your writing profile while transcribing. Text arrives after you stop. Pick a different cleanup model for a separate pass. Selection edits still have a review step.
+With only an API key in `agy`, Speecher lists the CLI's models and uses its default for unavailable choices. Google's Antigravity endpoints are undocumented and can change.
 
-To try the models selected under Gemini, run the following command. Add `--raw` to keep fillers and repetitions.
+To try both, run the following command. Add `--raw` to keep fillers and repetitions.
 
 ```sh
 speecher transcribe --model gemini-ai --refine gemini-ai --cleanup medium --stdout --output none recording.wav
@@ -497,20 +478,23 @@ To transcribe a file with Medium cleanup in one request, sign in and choose GPT-
 speecher transcribe --model chatgpt-astra --refine openai --cleanup medium --stdout --output none recording.wav
 ```
 
+### Claude for speech and cleanup
+
+Claude Voice and cleanup share [one sign-in](#transcription). Speecher reads Claude Code's login from the macOS Keychain or `~/.claude/.credentials.json` and honors `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN` and `CLAUDE_CODE_OAUTH_CLIENT_ID`.
+
+Cleanup defaults to **Standard**. **Fast** requires usage credits and applies only to direct requests to Anthropic. Claude Code always uses Standard.
+
 ### Text cleanup
 
 - **ChatGPT plan** — Choose a model under **Models → Cleanup → ChatGPT**. The same sign-in covers ChatGPT's speech models. To sign in without changing models, open **ChatGPT** and choose **Continue with ChatGPT**.
-- **OpenAI API key** — Before you set up ChatGPT, **Automatic** looks for `OPENAI_API_KEY` and then the key saved in Speecher. Once ChatGPT signs in by any method, Automatic stays on your plan, even if you sign out. On upgrade, Speecher asks you to sign in again if Automatic could have used a Codex login. This applies to macOS and Windows, where logins can survive in the system credential store, and to Linux when a Codex login file exists. If you used a key with Automatic, choose its source under **Text cleanup billing**. Explicit key and proxy choices stay in place.
-- **Claude Code** — Install Claude Code and sign in there. Speecher starts the CLI while you speak and passes one transcript over standard input. Tools, slash commands and session persistence are disabled. The CLI handles its own authentication. See [Anthropic's terms for using Claude Code](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use). Claude Voice continues to use its existing speech credentials.
-- **CLI Proxy API** — Cleanup through a configured server uses its URL and server key. Without a server, ChatGPT cleanup uses the ChatGPT sign-in and Claude cleanup requires switching to Claude Code or configuring a server.
+- **Claude plan** — Choose a model under **Models → Cleanup → Claude**, with [the sign-in](#claude-for-speech-and-cleanup) Claude Voice uses.
+- **An API key** — Add your provider's OpenAI- or Anthropic-compatible address and key as a server under **Models → Your servers**. A CLI Proxy API server goes there too.
 
-GPT-6.3 Astra uses the cleanup row's **Thinking** setting, with Low as its minimum. For a separate cleanup request, a saved Ultrafast preference uses Fast on Astra, and a public API key runs at Standard speed. ChatGPT's default text model is GPT-6 Luna.
+GPT-6.3 Astra uses the cleanup row's **Thinking** setting, with Low as its minimum. For a separate cleanup request, a saved Ultrafast preference uses Fast on Astra. ChatGPT's default text model is GPT-6 Luna.
 
 For a Local Runner or an OpenAI-compatible server, choose None, Low, Medium or High under **Thinking**. The default is None. Anthropic-compatible servers ignore this setting.
 
-For API-key requests, `OPENAI_ORG_ID` or `OPENAI_ORGANIZATION` is sent as the optional `OpenAI-Organization` header, and `OPENAI_PROJECT_ID` or `OPENAI_PROJECT` is sent as the optional `OpenAI-Project` header. The same values can be provided in the selected Codex credential store alongside `OPENAI_API_KEY`.
-
-The app settings key is stored through QtKeychain when QtKeychain is available at build time. On Linux, QtKeychain uses the desktop keyring backend exposed by the session, such as Secret Service/libsecret-compatible keyrings on GNOME-like desktops or KWallet on KDE; on macOS it uses the system Keychain. If an older plaintext key exists in Qt settings, Speecher attempts to migrate it into the keyring and remove the plaintext setting. If no keyring backend is available or the keyring is locked, saving the app settings key fails instead of silently writing a new plaintext API key.
+API keys for cloud speech services and your own servers are stored through QtKeychain when it is available at build time. On Linux, QtKeychain uses the desktop keyring backend exposed by the session, such as Secret Service/libsecret-compatible keyrings on GNOME-like desktops or KWallet on KDE; on macOS it uses the system Keychain. If no keyring takes a key, Speecher keeps it in its settings file, which only you can read, and moves it to the keyring once one accepts it.
 
 Claude schema-only diagnostics can be enabled with:
 

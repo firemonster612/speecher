@@ -97,7 +97,7 @@ class ProviderPickerTest {
         compose.setContent {
             SpeechPage(settings, emptySet(), emptySet(), { settings = it }, {}, {}, {})
         }
-        compose.onAllNodesWithText("Sign in").assertCountEquals(2)
+        compose.onAllNodesWithText("Sign in").assertCountEquals(3)
         compose.onNodeWithText("Server URL").assertDoesNotExist()
         compose.onNodeWithText("Custom Endpoint").performScrollTo().performClick()
         assertEquals(SpeechProvider.Endpoint, settings.transcriptionProvider)

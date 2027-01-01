@@ -205,10 +205,9 @@ private slots:
                                 QStringLiteral("standard")}));
         QCOMPARE(refinement.services.choice(QStringLiteral("local")).model, QStringLiteral("gemma4:e4b"));
         QCOMPARE(refinement.services.choice(QStringLiteral("endpoint")).model, QStringLiteral("qwen3.5:4b"));
-        // The CLI Proxy preset is the server at the proxy's address, which
-        // sends the proxy's key: the key kept for the Custom server is let go.
+        // The CLI Proxy preset is the server at the proxy's address: the key
+        // kept for the Custom server is let go.
         QCOMPARE(refinement.server.baseUrl, QStringLiteral("http://proxy.example:8317/v1"));
-        QVERIFY(usesProxyKey(refinement, migrated.accounts));
         QVERIFY(!settings.raw().value(SettingsKeys::SecretsInKeyring).toStringList().contains(
             QStringLiteral("refinement-endpoint-key")));
 
@@ -567,19 +566,13 @@ private slots:
     {
         SettingsStore settings;
         settings.raw().clear();
-        const auto openAiAuthMode = [&settings](const char *stored) {
-            settings.raw().setValue(QStringLiteral("openai/auth/mode"), QString::fromLatin1(stored));
-            return settings.dictationSnapshot().accounts.openAiAuthMode;
-        };
-        QCOMPARE(openAiAuthMode("codex_oauth"), OpenAiAuthMode::ChatGpt);
-        QCOMPARE(openAiAuthMode("api_key_env"), OpenAiAuthMode::Env);
-        QCOMPARE(openAiAuthMode("api_key_settings"), OpenAiAuthMode::Settings);
-        QCOMPARE(openAiAuthMode("codex_then_api_key"), OpenAiAuthMode::Auto);
-        QCOMPARE(openAiAuthMode("unknown"), OpenAiAuthMode::Auto);
-        settings.edit([](AppSettings &draft) { draft.accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy; return true; });
-        QCOMPARE(settings.raw().value(QStringLiteral("openai/auth/mode")).toString(), QStringLiteral("cliproxy"));
-        settings.raw().setValue(QStringLiteral("anthropic/auth/mode"), QStringLiteral("unknown"));
-        QCOMPARE(settings.dictationSnapshot().accounts.anthropicAuthMode, AnthropicAuthMode::Oauth);
+        for (const char *key : {"openai/signIn", "anthropic/signIn", "gemini/signIn"}) {
+            settings.raw().setValue(QString::fromLatin1(key), QStringLiteral("unknown"));
+        }
+        const AccountSettings accounts = settings.dictationSnapshot().accounts;
+        QCOMPARE(accounts.chatGptSignIn, SignInMethod::Speecher);
+        QCOMPARE(accounts.claudeSignIn, SignInMethod::Cli);
+        QCOMPARE(accounts.geminiSignIn, SignInMethod::Cli);
 
         settings.raw().setValue(QStringLiteral("openai/effort"), QStringLiteral("minimal"));
         QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).effort,
@@ -615,6 +608,39 @@ private slots:
         migrateServiceOrder(settings.raw(), true);
         QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).speed,
                  QStringLiteral("standard"));
+        settings.raw().clear();
+    }
+
+    // Fast needs usage credits, so Claude cleans up at Standard until someone
+    // chooses Fast.
+    void claudeCleansUpAtStandardSpeedUnlessFastWasChosen()
+    {
+        SettingsStore settings;
+        const auto speed = [&settings] {
+            return settings.dictationSnapshot().refinement.services.choice(QStringLiteral("anthropic")).speed;
+        };
+        settings.raw().clear();
+        QCOMPARE(speed(), QStringLiteral("standard"));
+        settings.raw().setValue(SettingsKeys::RefinementServices,
+                                QByteArray(R"({"order":["anthropic"],"choices":{"anthropic":{"speed":"fast"}}})"));
+        QCOMPARE(speed(), QStringLiteral("fast"));
+
+        // The same for an install from before service orders. Its Fast did
+        // nothing through Claude Code, so it goes, and stays for the CLI Proxy
+        // API server, which ran it.
+        settings.raw().clear();
+        migrateServiceOrder(settings.raw(), true);
+        QCOMPARE(speed(), QStringLiteral("standard"));
+        settings.raw().clear();
+        for (const auto &[mode, kept] : {std::pair("oauth", "standard"), std::pair("cliproxy", "fast")}) {
+            settings.raw().clear();
+            settings.raw().setValue(QStringLiteral("anthropic/fastMode"), true);
+            settings.raw().setValue(QStringLiteral("anthropic/auth/mode"), QString::fromLatin1(mode));
+            settings.raw().sync();
+            migrateSavedSettings();
+            settings.raw().sync();
+            QCOMPARE(speed(), QString::fromLatin1(kept));
+        }
         settings.raw().clear();
     }
 
@@ -687,7 +713,7 @@ private slots:
         const QString gemini = QStringLiteral("gemini-ai");
         QCOMPARE(defaults.speech.services.main(), gemini);
         QCOMPARE(defaults.refinement.services.main(), gemini);
-        QCOMPARE(defaults.speech.services.choice(gemini).model, QStringLiteral("gemini-helium"));
+        QCOMPARE(defaults.speech.services.choice(gemini).model, QString());
         QCOMPARE(defaults.refinement.services.choice(gemini).model, QStringLiteral("gemini-helium"));
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
         QCOMPARE(defaults.refinement.services.order, QStringList({gemini, QStringLiteral("quickcleanup")}));
@@ -1020,7 +1046,6 @@ private slots:
             settings.edit([](AppSettings &nested) {
                 nested.refinement.services.choice(QStringLiteral("openai")).model = QStringLiteral("nested-model");
                 nested.speech.server.apiKey = QStringLiteral("nested-speech-key");
-                nested.accounts.cliproxyApiKey = QStringLiteral("nested-proxy-key");
                 return true;
             });
         });
@@ -1029,7 +1054,6 @@ private slots:
 
         QTRY_COMPARE(SettingsStore().dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).model, QStringLiteral("nested-model"));
         QTRY_COMPARE(SettingsStore().snapshot().speech.server.apiKey, QStringLiteral("nested-speech-key"));
-        QTRY_COMPARE(SettingsStore().snapshot().accounts.cliproxyApiKey, QStringLiteral("nested-proxy-key"));
         QTRY_COMPARE(SettingsStore().snapshot().refinement.server.apiKey, QStringLiteral("refinement-key"));
         QCOMPARE(settings.snapshot().speech.server.apiKey, QStringLiteral("nested-speech-key"));
         settings.raw().clear();
@@ -1238,15 +1262,15 @@ private slots:
             s.refinement.services.choice(QStringLiteral("anthropic")).model = QStringLiteral("claude-fable-5");
             s.refinement.services.choice(QStringLiteral("anthropic")).effort = QStringLiteral("max");
             s.refinement.services.choice(QStringLiteral("anthropic")).speed = QStringLiteral("standard");
-            s.accounts.cliproxyBaseUrl = QStringLiteral("http://localhost:8317");
             s.refinement.server = {.baseUrl = QStringLiteral("http://localhost:11434/v1"),
                                    .format = QStringLiteral("anthropic")};
             s.refinement.services.choice(QStringLiteral("endpoint")).model = QStringLiteral("llama");
             s.refinement.localRunner = {.runner = QStringLiteral("lmstudio")};
             s.refinement.services.choice(QStringLiteral("local")).model = QStringLiteral("qwen");
-            s.accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy;
+            s.accounts.chatGptSignIn = SignInMethod::Cliproxy;
             s.accounts.openAiCliproxyAccount = QStringLiteral("codex-a.json");
-            s.accounts.anthropicAuthMode = AnthropicAuthMode::Cliproxy;
+            s.accounts.claudeSignIn = SignInMethod::Cliproxy;
+            s.accounts.geminiSignIn = SignInMethod::Cliproxy;
             s.accounts.anthropicCliproxyAccount = QStringLiteral("claude-b.json");
             s.accounts.cliproxyOauthDirConfigured = QStringLiteral("/custom/cliproxy");
             s.output.steps = {.insert = true, .press = false, .keep = false};

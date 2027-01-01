@@ -15,13 +15,7 @@ struct RefinementEndpoint {
     bool operator==(const RefinementEndpoint &) const = default;
 };
 
-RefinementEndpoint resolvedRefinementEndpoint(const RefinementSettings &refinement, const AccountSettings &accounts);
-// The key the refinement server sends: its own when it has one, else the CLI
-// Proxy key while it is on the proxy's server (usesProxyKey), else none.
-QString refinementEndpointKey(const RefinementSettings &refinement, const AccountSettings &accounts);
-// Whether the refinement server, without a key of its own, sends the
-// proxy's: it is on the proxy's server.
-bool usesProxyKey(const RefinementSettings &refinement, const AccountSettings &accounts);
+RefinementEndpoint resolvedRefinementEndpoint(const RefinementSettings &refinement);
 
 // Only engaged fields are user edits. The key is saved apart, through
 // Accounts.
@@ -31,8 +25,5 @@ struct RefinementEndpointEdit {
     std::optional<QString> model{};
 };
 void editRefinementEndpoint(AppSettings &settings, const RefinementEndpointEdit &edit);
-// Points the refinement server at the CLI Proxy API server the sign-in
-// names, with no key of its own, so it sends the proxy's.
-void useCliproxyServer(AppSettings &settings);
 
 } // namespace speecher

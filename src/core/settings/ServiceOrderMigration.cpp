@@ -49,8 +49,8 @@ ServiceOrder legacyRefinementServices(const QSettings &settings, bool *enabled)
     } else {
         services.order.first() = legacyRefinementProvider();
     }
-    const auto speedOf = [&settings](const QString &fastModeKey) {
-        return settings.value(fastModeKey, true).toBool() ? QStringLiteral("fast") : QStringLiteral("standard");
+    const auto speedOf = [&settings](const QString &fastModeKey, bool fastByDefault) {
+        return settings.value(fastModeKey, fastByDefault).toBool() ? QStringLiteral("fast") : QStringLiteral("standard");
     };
     const QString openAi = providerKey(ProviderId::OpenAi);
     const QString anthropic = providerKey(ProviderId::Anthropic);
@@ -59,7 +59,7 @@ ServiceOrder legacyRefinementServices(const QSettings &settings, bool *enabled)
                                settings.value(SettingsKeys::OpenAiSpeed).toString()};
     services.choice(anthropic) = {anthropic, settings.value(SettingsKeys::AnthropicModel).toString(), {},
                                   settings.value(SettingsKeys::AnthropicEffort).toString(),
-                                  speedOf(SettingsKeys::AnthropicFastMode)};
+                                  speedOf(SettingsKeys::AnthropicFastMode, false)};
     services.choice(providerKey(ProviderId::Local)).model =
         settings.value(SettingsKeys::LocalRunnerModel).toString().trimmed();
     services.choice(providerKey(ProviderId::Endpoint)).model =
@@ -67,7 +67,7 @@ ServiceOrder legacyRefinementServices(const QSettings &settings, bool *enabled)
     // ChatGPT's Speed replaced its Fast mode, which a missing or unknown
     // speed still follows.
     ServiceOrder fallbacks = defaultRefinementServices();
-    fallbacks.choice(openAi).speed = speedOf(SettingsKeys::OpenAiFastMode);
+    fallbacks.choice(openAi).speed = speedOf(SettingsKeys::OpenAiFastMode, true);
     return ServiceOrderSettingsCodec::withValidRefinementChoices(services, fallbacks);
 }
 
@@ -107,7 +107,7 @@ void migrateServiceOrder(QSettings &settings, bool existingInstall)
         }
     }
     // The CLI Proxy preset becomes the server at the proxy's address with no
-    // key of its own, which sends the proxy's (usesProxyKey). A key kept for
+    // key of its own. A key kept for
     // a Custom server entered before is let go, so it doesn't go to the
     // proxy; the preset stays for an older release.
     if (settings.value(SettingsKeys::RefinementEndpointPreset).toString() == QStringLiteral("cliproxy")) {

@@ -13,6 +13,7 @@
 #include "core/settings/SpokenLanguages.h"
 #include "frontend/quick/host/QmlValues.h"
 #include "frontend/quick/host/QuickSettings.h"
+#include "providers/AntigravityApi.h"
 #include "providers/LocalModelStore.h"
 #include "providers/ProviderRegistry.h"
 #include "providers/TranscriptRefinementPrompt.h"
@@ -280,12 +281,24 @@ QList<const LocalModel *> downloadableModels()
     return models;
 }
 
-QVariantList namedModels(const QString &providerId)
+QVariantList namedModels(const QList<RefinementModel> &named)
 {
     QVariantList models;
-    for (const RefinementModel &model : refinementServiceModels(providerId)) {
+    for (const RefinementModel &model : named) {
         models.append(QVariantMap{{QStringLiteral("id"), model.id}, {QStringLiteral("label"), model.name}});
     }
+    return models;
+}
+
+QVariantList namedModels(const QString &providerId)
+{
+    return namedModels(refinementServiceModels(providerId));
+}
+
+QList<RefinementModel> recordingModels(const Accounts &accounts)
+{
+    QList<RefinementModel> models = accounts.geminiModels();
+    models.removeIf([](const RefinementModel &model) { return !model.audio; });
     return models;
 }
 
@@ -305,6 +318,8 @@ QuickModels::QuickModels(ApplicationController *controller, QuickSettings *setti
     // A cloud key saved or cleared changes which services are added.
     connect(controller->accounts(), &Accounts::secretsChanged, this, &QuickModels::refresh);
     connect(controller->accounts(), &Accounts::signInsChanged, this, &QuickModels::refresh);
+    connect(controller->accounts(), &Accounts::geminiModelsChanged, this, &QuickModels::refresh);
+    connect(controller->accounts(), &Accounts::geminiModelsChanged, this, &QuickModels::geminiModelsChanged);
     // A draft edit changes the shown settings without a save.
     connect(settings, &QuickSettings::valuesChanged, this, &QuickModels::refresh);
     // LocalSetup records the bytes from this signal, so it reads them after.
@@ -334,19 +349,17 @@ void QuickModels::refresh()
     for (const ProviderReport &report :
          providerReports(settings, facts, speechIds, refinementIds, registry.labels())) {
         QVariantMap entry = providerEntry(report);
-        // A profile can inherit the last Gemini choice even outside the order.
         if (report.id == providerKey(ProviderId::Gemini)) {
-            const auto &order = report.role == ProviderRole::Speech ? settings.speech.services : settings.refinement.services;
-            entry.insert(QStringLiteral("model"), geminiModel(order));
-            if (report.signsIn) {
-                const Accounts &accounts = *m_controller->accounts();
-                const bool checking = accounts.checking(SignInService::Gemini);
-                const auto check = accounts.signIn(SignInService::Gemini);
-                entry.insert(QStringLiteral("signInChecking"), checking);
-                if (!checking && check && check->state == SignInState::Unknown) {
-                    entry.insert(QStringLiteral("signInCheckFailure"), check->detail);
-                }
-            }
+            // A profile can inherit the last model even outside the order.
+            const Accounts &accounts = *m_controller->accounts();
+            const bool speech = report.role == ProviderRole::Speech;
+            const QString saved = speech ? settings.speech.services.choice(report.id).model
+                                         : geminiModel(settings.refinement.services);
+            entry.insert(QStringLiteral("model"), saved);
+            entry.insert(QStringLiteral("runs"), accounts.geminiRunsOnlyListed()
+                             ? AntigravityApi::offeredModel(saved, speech ? recordingModels(accounts) : accounts.geminiModels())
+                             : saved);
+            entry.insert(QStringLiteral("signInChecking"), accounts.checking(SignInService::Gemini));
         } else if (report.role == ProviderRole::Speech) {
             entry.insert(QStringLiteral("signInChecking"), availability.checkingSignIn(report.id));
             entry.insert(QStringLiteral("signInCheckFailure"), availability.signInCheckFailure(report.id));
@@ -509,7 +522,25 @@ QVariantList QuickModels::speakerModels() const
 
 QVariantList QuickModels::geminiModels() const
 {
-    return namedModels(providerKey(ProviderId::Gemini));
+    const QList<RefinementModel> &listed = m_controller->accounts()->geminiModels();
+    if (m_controller->accounts()->geminiRunsOnlyListed()) return namedModels(listed);
+    const QVariantList suggested = namedModels(providerKey(ProviderId::Gemini));
+    if (listed.isEmpty()) return suggested;
+    // The default runs the account's own version of it.
+    return QVariantList{suggested.first()} + namedModels(listed);
+}
+
+// Those that take a recording, the default among them.
+QVariantList QuickModels::geminiSpeechModels() const
+{
+    const QVariantList listed = namedModels(recordingModels(*m_controller->accounts()));
+    if (m_controller->accounts()->geminiRunsOnlyListed()) return listed;
+    return QVariantList{namedModels(providerKey(ProviderId::Gemini)).first()} + listed;
+}
+
+bool QuickModels::geminiTranscribes() const
+{
+    return !m_controller->accounts()->geminiRunsOnlyListed();
 }
 
 QVariantList QuickModels::openAiModels() const
@@ -656,7 +687,7 @@ bool QuickModels::removeCloudService(const QString &id)
 void QuickModels::testRefinementEndpoint()
 {
     const AppSettings settings = m_settings->shown();
-    m_controller->localSetup()->checkRefinementEndpoint(resolvedRefinementEndpoint(settings.refinement, settings.accounts));
+    m_controller->localSetup()->checkRefinementEndpoint(resolvedRefinementEndpoint(settings.refinement));
 }
 
 void QuickModels::detectRunners()

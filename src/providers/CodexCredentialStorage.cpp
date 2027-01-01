@@ -5,42 +5,57 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QSaveFile>
-#include <QStandardPaths>
 #include <QTemporaryFile>
-#include <filesystem>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
-#elif defined(Q_OS_MACOS)
+#else
 #include <cstdlib>
 #endif
 
 namespace speecher {
+namespace {
 
-CodexCredentialStorage::CodexCredentialStorage(const QString &codexHome)
+const QByteArray keyringService = QByteArrayLiteral("Codex Auth");
+
+// A string or true/false from a config.toml; table is empty for a key above
+// every table.
+QString configValue(const QString &codexHome, const QString &table, const QString &key)
 {
-    // Even an empty explicit override must never reach a real credential store.
-    if (codexHome.isEmpty() && qEnvironmentVariableIsSet("SPEECHER_TEST_CODEX_AUTH_PATH")) {
-        m_path = qEnvironmentVariable("SPEECHER_TEST_CODEX_AUTH_PATH");
-        return;
+    QFile file(QDir(codexHome).filePath(QStringLiteral("config.toml")));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
+    static const QRegularExpression header(QStringLiteral(R"(^\s*\[+\s*([^\]]+?)\s*\]+)"));
+    static const QRegularExpression entry(QStringLiteral(R"re(^\s*(?|"([\w-]+)"|'([\w-]+)'|([\w.-]+))\s*=\s*(?|"([^"]*)"|'([^']*)'|([\w-]+))\s*(?:#.*)?$)re"));
+    static const QRegularExpression multiline(QStringLiteral(R"("""|''')"));
+    const QString wanted = table.isEmpty() ? key : table + QLatin1Char('.') + key;
+    QString current;
+    bool inText = false;
+    while (!file.atEnd()) {
+        const QString line = QString::fromUtf8(file.readLine());
+        const bool opensOrCloses = line.count(multiline) % 2 == 1;
+        if (inText || opensOrCloses) {
+            inText = inText != opensOrCloses;
+            continue;
+        }
+        if (const auto match = header.match(line); match.hasMatch()) {
+            current = match.captured(1) + QLatin1Char('.');
+        } else if (const auto match = entry.match(line); match.hasMatch() && current + match.captured(1) == wanted) {
+            return match.captured(2);
+        }
     }
-    QString home = codexHome.isEmpty() ? qEnvironmentVariable("CODEX_HOME") : codexHome;
-    if (home.isEmpty()) home = QDir::homePath() + QStringLiteral("/.codex");
-    m_path = QDir(home).filePath(QStringLiteral("auth.json"));
-    // Only a confirmed missing file permits fallback. Inaccessible paths and
-    // dangling symlinks stay selected so their read error is reported.
-    std::error_code error;
-    const auto status = std::filesystem::symlink_status(QFileInfo(m_path).filesystemFilePath(), error);
-    if (status.type() != std::filesystem::file_type::not_found
-        || (error && error != std::errc::no_such_file_or_directory)) return;
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
-    QByteArray canonicalBytes;
+    return {};
+}
+
+// The home as Rust's canonicalize spells it, which names the keyring entry.
+QByteArray canonicalHome(const QByteArray &home)
+{
 #ifdef Q_OS_WIN
     QString canonical;
     // Rust std::fs::canonicalize returns the verbatim Windows path, including
     // the \\?\ prefix. Qt's canonicalFilePath strips it and hashes differently.
-    const QString nativeHome = QDir::toNativeSeparators(home);
+    const QString nativeHome = QDir::toNativeSeparators(QFile::decodeName(home));
     const HANDLE directory = CreateFileW(reinterpret_cast<LPCWSTR>(nativeHome.utf16()), 0,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
         FILE_FLAG_BACKUP_SEMANTICS, nullptr);
@@ -53,30 +68,84 @@ CodexCredentialStorage::CodexCredentialStorage(const QString &codexHome)
         }
         CloseHandle(directory);
     }
-    if (canonical.isEmpty()) canonical = home;
-    canonicalBytes = canonical.toUtf8();
+    return canonical.isEmpty() ? QFile::decodeName(home).toUtf8() : canonical.toUtf8();
 #else
     // Qt's canonicalFilePath normalizes Darwin paths to NFC. Rust hashes
-    // realpath's native spelling, so retain raw environment and path bytes.
-    QByteArray nativeHome = codexHome.isEmpty() ? qgetenv("CODEX_HOME") : QFile::encodeName(codexHome);
-    if (nativeHome.isEmpty()) {
-        nativeHome = qgetenv("HOME");
-        if (nativeHome.isEmpty()) nativeHome = QFile::encodeName(QDir::homePath());
-        nativeHome += nativeHome.endsWith('/') ? ".codex" : "/.codex";
-    }
-    char *resolved = realpath(nativeHome.constData(), nullptr);
-    canonicalBytes = resolved ? QByteArray(resolved) : nativeHome;
+    // realpath's native spelling, so retain the path's bytes.
+    char *resolved = realpath(home.constData(), nullptr);
+    const QByteArray canonical = resolved ? QByteArray(resolved) : home;
     free(resolved);
     // Match Rust to_string_lossy without applying Unicode normalization.
-    canonicalBytes = QString::fromUtf8(canonicalBytes).toUtf8();
+    return QString::fromUtf8(canonical).toUtf8();
 #endif
-    m_account = "cli|" + QCryptographicHash::hash(canonicalBytes, QCryptographicHash::Sha256).toHex().left(16);
+}
+
+// CODEX_HOME, else ~/.codex, in the environment's own bytes.
+QByteArray cliHome()
+{
+    if (const QByteArray home = qgetenv("CODEX_HOME"); !home.isEmpty()) return home;
+#ifdef Q_OS_WIN
+    const QByteArray user = QFile::encodeName(QDir::homePath());
+#else
+    const QByteArray user = qEnvironmentVariableIsEmpty("HOME") ? QFile::encodeName(QDir::homePath()) : qgetenv("HOME");
 #endif
+    return user + (user.endsWith('/') ? ".codex" : "/.codex");
+}
+
+// Codex can keep a keyring login encrypted in its home instead, with only the
+// key in the keyring. It does so by default on Windows.
+bool encryptsKeyringLogins(const QString &codexHome)
+{
+    const QString chosen = configValue(codexHome, QStringLiteral("features"), QStringLiteral("secret_auth_storage"));
+#ifdef Q_OS_WIN
+    return chosen != QStringLiteral("false");
+#else
+    return chosen == QStringLiteral("true");
+#endif
+}
+
+} // namespace
+
+CodexCredentialStorage::CodexCredentialStorage(const QString &codexHome)
+{
+    // Even an empty explicit override must never reach a real credential store.
+    if (codexHome.isEmpty() && qEnvironmentVariableIsSet("SPEECHER_TEST_CODEX_AUTH_PATH")) {
+        m_path = qEnvironmentVariable("SPEECHER_TEST_CODEX_AUTH_PATH");
+        return;
+    }
+    const QByteArray nativeHome = codexHome.isEmpty() ? cliHome() : QFile::encodeName(codexHome);
+    const QString home = QFile::decodeName(nativeHome);
+    m_path = QDir(home).filePath(QStringLiteral("auth.json"));
+
+    m_baseUrl = configValue(home, {}, QStringLiteral("openai_base_url"));
+    const QString store = configValue(home, {}, QStringLiteral("cli_auth_credentials_store"));
+    if (store == QStringLiteral("ephemeral")) {
+        m_problem = QStringLiteral("Codex is set to forget its sign-in when it closes (cli_auth_credentials_store), "
+                                   "so Speecher can't use it.");
+        return;
+    }
+    const bool orFile = store == QStringLiteral("auto");
+    if (!orFile && store != QStringLiteral("keyring")) return;
+    if (encryptsKeyringLogins(home)) {
+        // Codex deletes auth.json once the login is encrypted.
+        if (orFile && QFile::exists(m_path)) return;
+        m_problem = QStringLiteral("Codex encrypts its sign-in, which Speecher can't read. Set "
+                                   "cli_auth_credentials_store = \"file\" in Codex's config.toml, then run codex login.");
+        return;
+    }
+    const QByteArray account =
+        "cli|" + QCryptographicHash::hash(canonicalHome(nativeHome), QCryptographicHash::Sha256).toHex().left(16);
+    QString error;
+    if (!orFile || !readNativeCredential(keyringService, account, &error).isEmpty()) m_account = account;
 }
 
 QByteArray CodexCredentialStorage::read(QString *error) const
 {
-    if (!m_account.isEmpty()) return readNativeCredential("Codex Auth", m_account, error);
+    if (!m_problem.isEmpty()) {
+        *error = m_problem;
+        return {};
+    }
+    if (!m_account.isEmpty()) return readNativeCredential(keyringService, m_account, error);
     QFile file(m_path);
     if (!file.open(QIODevice::ReadOnly)) {
         *error = QStringLiteral("Could not read Codex auth file; sign in with codex login");
@@ -87,19 +156,13 @@ QByteArray CodexCredentialStorage::read(QString *error) const
 
 bool CodexCredentialStorage::canWrite(const QByteArray &bytes, QString *error) const
 {
-#ifdef Q_OS_MACOS
-    if (!m_account.isEmpty()) {
-        *error = QStringLiteral("Refresh the macOS Codex Keychain login with codex login; Speecher only reads this entry");
-        return false;
-    }
-#endif
-    return m_account.isEmpty() || canWriteNativeCredential("Codex Auth", m_account, bytes, error);
+    return m_account.isEmpty() || canWriteNativeCredential(keyringService, m_account, bytes, error);
 }
 
 bool CodexCredentialStorage::write(const QByteArray &contents, QString *error) const
 {
     if (!canWrite(contents, error)) return false;
-    if (!m_account.isEmpty()) return writeNativeCredential("Codex Auth", m_account, contents, error);
+    if (!m_account.isEmpty()) return writeNativeCredential(keyringService, m_account, contents, error);
     QString saveError;
 #ifdef Q_OS_WIN
     QString temporaryPath;
@@ -148,12 +211,26 @@ bool CodexCredentialStorage::write(const QByteArray &contents, QString *error) c
     return savedOk;
 }
 
-QString CodexCredentialStorage::lockPath() const
+QString CodexCredentialStorage::homeLockPath() const
 {
-    if (m_account.isEmpty()) return m_path + QStringLiteral(".lock");
-    const QString directory = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-    QDir().mkpath(directory);
-    return QDir(directory).filePath(QStringLiteral("codex-keyring-%1.lock").arg(QString::fromUtf8(m_account.mid(4))));
+    return QFileInfo(m_path).dir().filePath(QStringLiteral("auth.lock"));
+}
+
+QString CodexCredentialStorage::fileLockPath() const
+{
+    // Homes that link to one auth.json share its lock.
+    const QString linked = QFileInfo(m_path).canonicalFilePath();
+    const QFileInfo file(linked.isEmpty() ? m_path : linked);
+    return file.dir().filePath(file.completeBaseName() + QStringLiteral(".json.lock"));
+}
+
+bool CodexCredentialStorage::codexMustWrite() const
+{
+#ifdef Q_OS_MACOS
+    return !m_account.isEmpty();
+#else
+    return false;
+#endif
 }
 
 } // namespace speecher

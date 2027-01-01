@@ -2,30 +2,24 @@
 
 #include "core/CliToolDiscovery.h"
 #include "providers/ClaudeCodeEnvironment.h"
+#include "providers/CliSession.h"
 #include "providers/ProviderFailureClassification.h"
 #include "providers/ScreenCorrections.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
-#include <QCoreApplication>
-#include <QDir>
+#include <QDebug>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointer>
-#include <QProcess>
-#include <QTemporaryDir>
-#include <QTimer>
 
 #include <utility>
 
 namespace speecher {
 namespace {
 
-constexpr int kStartupTimeoutMs = 10000;
-constexpr int kIdleTimeoutMs = 5 * 60 * 1000;
-constexpr int kRefinementTimeoutMs = 120000;
-constexpr qsizetype kMaxLineBytes = 16 * 1024 * 1024;
+constexpr int retryMs = 60 * 1000;
 
 QStringList claudeCodeArguments(const ServiceChoice &choice)
 {
@@ -98,9 +92,6 @@ ProviderFailure claudeCodeError(const QJsonValue &error)
     // Claude Code can echo input in diagnostics. Report the error kind without
     // forwarding child text to the caller's logs.
     const QString code = error.toString();
-    if (code == QStringLiteral("model_not_found")) {
-        return {ProviderFailureKind::Unavailable, QStringLiteral("The selected model is unavailable in Claude Code.")};
-    }
     if (code == QStringLiteral("max_output_tokens") || code == QStringLiteral("message_too_long")) {
         return {ProviderFailureKind::InvalidResult, QStringLiteral("Claude Code reached a refinement length limit.")};
     }
@@ -124,32 +115,15 @@ ProviderFailure claudeCodeError(const QJsonValue &error)
 
 } // namespace
 
-class ClaudeCodeRefiner::Process final : public QProcess {
+class ClaudeCodeRefiner::Process final : public CliSession {
 public:
-    // The refiner can go away while the process is still exiting.
-    Process()
-        : QProcess(QCoreApplication::instance())
-        , directory(QDir::temp().filePath(QStringLiteral("speecher-claude-XXXXXX")))
-    {
-        timeout.setSingleShot(true);
-    }
+    Process() : CliSession(QStringLiteral("speecher-claude")) {}
 
-    ~Process() override
-    {
-        // A headless run can exit as soon as the result arrives, before
-        // the event loop observes the child exiting. Keep its directory
-        // alive until the process has stopped.
-        if (state() != QProcess::NotRunning) {
-            kill();
-            waitForFinished(250);
-        }
-    }
-
-    QTemporaryDir directory;
-    QTimer timeout;
+    QString model;
     QByteArray pendingPrompt;
-    QByteArray output;
     bool hasPrompt = false;
+    // It has said something since the prompt, so it took it.
+    bool tookPrompt = false;
     bool screenLearning = false;
 };
 
@@ -171,7 +145,12 @@ std::optional<ProviderFailure> ClaudeCodeRefiner::prepare(const RefinementSettin
                                                          const AccountSettings &)
 {
     warm(settings.services.choice(providerKey(ProviderId::Anthropic)));
-    return std::exchange(m_startupFailure, std::nullopt);
+    return startFailure();
+}
+
+std::optional<ProviderFailure> ClaudeCodeRefiner::startFailure() const
+{
+    return m_retry.hasExpired() ? std::nullopt : m_startFailure;
 }
 
 void ClaudeCodeRefiner::refine(const QString &rawTranscript,
@@ -180,10 +159,12 @@ void ClaudeCodeRefiner::refine(const QString &rawTranscript,
                                const RefinementSettings &settings,
                                const AccountSettings &accounts)
 {
-    if (const auto failure = prepare(settings, accounts)) {
-        emit failed(*failure);
+    if (prepare(settings, accounts)) {
+        emit unavailable();
         return;
     }
+    qInfo().noquote() << "claude code refinement request model="
+                             + settings.services.choice(providerKey(ProviderId::Anthropic)).model;
     m_process->hasPrompt = true;
     m_process->screenLearning = !context.learningFrames.isEmpty();
     m_process->pendingPrompt = claudeCodePrompt(rawTranscript, vocabulary, settings, context);
@@ -195,7 +176,6 @@ void ClaudeCodeRefiner::refine(const QString &rawTranscript,
 void ClaudeCodeRefiner::cancel()
 {
     stopProcess();
-    m_startupFailure.reset();
 }
 
 void ClaudeCodeRefiner::warm(const ServiceChoice &choice)
@@ -203,21 +183,14 @@ void ClaudeCodeRefiner::warm(const ServiceChoice &choice)
     const QStringList args = claudeCodeArguments(choice);
     if (args != m_arguments || (m_process && m_process->hasPrompt)) {
         stopProcess();
-        m_startupFailure.reset();
         m_arguments = args;
     }
-    if (m_process || m_startupFailure) {
-        return;
-    }
-
-    const QString executable = CliToolDiscovery::claudeCodeExecutable();
-    if (executable.isEmpty()) {
-        m_startupFailure = ProviderFailure{ProviderFailureKind::Unavailable,
-                                           QStringLiteral("Install Claude Code to use Claude for text refinement.")};
+    if (m_process || startFailure()) {
         return;
     }
 
     auto *process = new Process;
+    process->model = choice.model;
     m_process = process;
     if (!process->directory.isValid()) {
         fail({ProviderFailureKind::Unavailable,
@@ -226,8 +199,6 @@ void ClaudeCodeRefiner::warm(const ServiceChoice &choice)
     }
 
     process->setProcessEnvironment(claudeCodeEnvironment());
-    process->setWorkingDirectory(process->directory.path());
-    process->setStandardErrorFile(QProcess::nullDevice());
 
     connect(process, &QProcess::started, this, [this, process] {
         if (m_process != process) {
@@ -236,7 +207,7 @@ void ClaudeCodeRefiner::warm(const ServiceChoice &choice)
         if (process->hasPrompt) {
             sendPrompt();
         } else {
-            process->timeout.start(kIdleTimeoutMs);
+            process->timeout.start(CliSession::idleTimeoutMs);
         }
     });
     connect(&process->timeout, &QTimer::timeout, this, [this, process] {
@@ -266,7 +237,7 @@ void ClaudeCodeRefiner::warm(const ServiceChoice &choice)
     });
     connect(process, &QProcess::finished, this, [this, process] {
         const QPointer<ClaudeCodeRefiner> self(this);
-        readOutput(process, true);
+        readOutput(process);
         if (self && m_process == process) {
             fail({process->hasPrompt ? ProviderFailureKind::Server : ProviderFailureKind::Unavailable,
                             process->hasPrompt ? QStringLiteral("Claude Code exited before returning a result.")
@@ -274,8 +245,8 @@ void ClaudeCodeRefiner::warm(const ServiceChoice &choice)
         }
     });
 
-    process->timeout.start(kStartupTimeoutMs);
-    process->start(QFileInfo(executable).absoluteFilePath(), args);
+    process->timeout.start(CliSession::startupTimeoutMs);
+    process->start(QFileInfo(CliToolDiscovery::claudeCodeExecutable()).absoluteFilePath(), args);
 }
 
 void ClaudeCodeRefiner::sendPrompt()
@@ -291,35 +262,25 @@ void ClaudeCodeRefiner::sendPrompt()
         fail({ProviderFailureKind::Server, QStringLiteral("Could not send the prompt to Claude Code.")});
         return;
     }
-    process->timeout.start(kRefinementTimeoutMs);
+    process->timeout.start(CliSession::promptTimeoutMs);
     process->closeWriteChannel();
 }
 
-void ClaudeCodeRefiner::readOutput(Process *process, bool atExit)
+void ClaudeCodeRefiner::readOutput(Process *process)
 {
-    if (m_process != process) {
-        return;
-    }
-    process->output += process->readAllStandardOutput();
-    if (atExit && !process->output.isEmpty()) {
-        process->output.append('\n');
-    }
     const QPointer<ClaudeCodeRefiner> self(this);
     while (self && m_process == process) {
-        const qsizetype end = process->output.indexOf('\n');
-        if ((end < 0 ? process->output.size() : end) > kMaxLineBytes) {
-            fail({ProviderFailureKind::Server, QStringLiteral("Claude Code returned an oversized message.")});
+        const std::optional<QByteArray> line = process->nextLine();
+        if (!line) {
+            if (process->overflowed()) {
+                fail({ProviderFailureKind::Server, QStringLiteral("Claude Code returned an oversized message.")});
+            }
             return;
         }
-        if (end < 0) {
-            return;
-        }
-        const QByteArray line = process->output.first(end).trimmed();
-        process->output.remove(0, end + 1);
-        if (line.isEmpty()) {
+        if (line->isEmpty()) {
             continue;
         }
-        const QJsonDocument document = QJsonDocument::fromJson(line);
+        const QJsonDocument document = QJsonDocument::fromJson(*line);
         if (!document.isObject()) {
             fail({ProviderFailureKind::Server, QStringLiteral("Claude Code returned invalid stream JSON.")});
             return;
@@ -332,6 +293,13 @@ void ClaudeCodeRefiner::handleMessage(const QJsonObject &message)
 {
     const QString type = message.value(QStringLiteral("type")).toString();
     const QJsonValue error = message.value(QStringLiteral("error"));
+    m_process->tookPrompt = m_process->hasPrompt;
+    if (error.toString() == QStringLiteral("model_not_found") && m_process->hasPrompt) {
+        const QString model = m_process->model;
+        stopProcess();
+        emit modelNotFound(model);
+        return;
+    }
     if (type == QStringLiteral("error") || (type == QStringLiteral("assistant") && !error.toString().isEmpty())) {
         fail(claudeCodeError(error));
         return;
@@ -392,34 +360,21 @@ void ClaudeCodeRefiner::handleMessage(const QJsonObject &message)
 void ClaudeCodeRefiner::fail(ProviderFailure failure)
 {
     const bool hasPrompt = m_process->hasPrompt;
+    const bool tookPrompt = m_process->tookPrompt;
     stopProcess();
-    if (hasPrompt) {
+    if (tookPrompt) {
         emit failed(failure);
-    } else {
-        m_startupFailure = std::move(failure);
+        return;
     }
+    qInfo().noquote() << "claude code session unavailable:" << failure.message;
+    m_startFailure = std::move(failure);
+    m_retry.setRemainingTime(retryMs);
+    if (hasPrompt) emit unavailable();
 }
 
 void ClaudeCodeRefiner::stopProcess()
 {
-    Process *process = std::exchange(m_process, nullptr);
-    if (!process) {
-        return;
-    }
-    process->disconnect(this);
-    process->timeout.stop();
-    if (process->state() == QProcess::NotRunning) {
-        process->deleteLater();
-        return;
-    }
-    connect(process, &QProcess::finished, process, &QObject::deleteLater);
-    connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart) {
-            process->deleteLater();
-        }
-    });
-    connect(process, &QProcess::started, process, &QProcess::kill);
-    process->kill();
+    if (Process *process = std::exchange(m_process, nullptr)) process->retire(this);
 }
 
 } // namespace speecher

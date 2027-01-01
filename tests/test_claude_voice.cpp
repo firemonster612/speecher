@@ -239,7 +239,7 @@ private slots:
         settings.edit([&](AppSettings &draft) {
             draft.refinement.enabled = false;
             draft.speech.services.order = {QStringLiteral("claude")};
-            draft.accounts.anthropicAuthMode = AnthropicAuthMode::Cliproxy;
+            draft.accounts.claudeSignIn = SignInMethod::Cliproxy;
             draft.accounts.cliproxyOauthDirConfigured = credentials.path();
             return true;
         });

@@ -167,11 +167,10 @@ void SpeechChain::walk()
         const bool speechRefreshRequired =
             speechJob ? speechJob->showRefreshIndicator : transcriber->requiresRefresh(speech, accounts);
         // The refiner's sign-in renews alongside, so refinement need not wait
-        // for it later. Antigravity only checks status, so do that when
-        // cleanup actually runs, never twice for a one-pass dictation.
+        // for it later.
         std::optional<PreparationJob> refinerJob;
         const RefinementSettings &refinement = m_settings.refinement;
-        if (m_refiner && !m_refinerRefreshed && refinement.services.main() != providerKey(ProviderId::Gemini)
+        if (m_refiner && !m_refinerRefreshed
             && !offlineFor(ProviderRole::Refinement, refinement.services.main(), m_settings)) {
             refinerJob = m_refiner->createRefreshJob(refinement, accounts);
         }

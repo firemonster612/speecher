@@ -54,8 +54,9 @@ class SettingsStoreTest {
                 spokenLanguage = "de",
                 chatGptRefinement = RefinementChoice("gpt-6.1-sol", "low"),
                 claudeRefinement = RefinementChoice("claude-opus-5-5", "high"),
+                geminiRefinement = RefinementChoice("gemini-4-neon-high", ""),
                 chatGptSpeed = OpenAiSpeed.Standard,
-                claudeFastMode = false,
+                claudeFastMode = true,
                 vocabulary =
                     listOf(
                         VocabularyWord(

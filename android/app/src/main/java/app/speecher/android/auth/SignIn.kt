@@ -3,6 +3,7 @@ package app.speecher.android.auth
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.browser.customtabs.CustomTabsIntent
@@ -20,9 +21,12 @@ import app.speecher.android.sharedHttp
 import app.speecher.protocol.OAuthAttempt
 import app.speecher.protocol.OAuthProvider
 import app.speecher.protocol.OAuthTokens
+import app.speecher.protocol.cliProxyAccount
 import app.speecher.protocol.exchangeTokens
+import app.speecher.protocol.geminiProject
 import app.speecher.protocol.oauthAttempt
 import app.speecher.protocol.oauthCallback
+import app.speecher.protocol.oauthRedirect
 import app.speecher.protocol.pastedCode
 import app.speecher.protocol.restoredAttempt
 import java.io.IOException
@@ -35,6 +39,8 @@ import java.nio.channels.Selector
 import java.nio.channels.ServerSocketChannel
 import java.util.concurrent.CountDownLatch
 import okhttp3.OkHttpClient
+import okio.buffer
+import okio.source
 
 /**
  * Owns one browser sign-in attempt, persisted so a pasted callback survives the app being killed.
@@ -88,7 +94,7 @@ class SignIn(
                 previous?.await()
                 if (id != sequence) return@execute
                 val outcome = runCatching {
-                    val port = if (provider == OAuthProvider.Claude) 54545 else 1455
+                    val port = oauthRedirect(provider).toUri().port
                     val deadline = System.currentTimeMillis() + 180_000
                     LoopbackListener(port).use { socket ->
                         synchronized(this) {
@@ -204,7 +210,11 @@ class SignIn(
         attempt: OAuthAttempt,
         code: String,
     ): OAuthTokens {
-        val saved = exchangeTokens(http, provider, attempt, code)
+        val exchanged = exchangeTokens(http, provider, attempt, code)
+        val saved =
+            if (provider == OAuthProvider.Gemini)
+                exchanged.copy(projectId = geminiProject(http, exchanged))
+            else exchanged
         synchronized(this) {
             check(id == sequence) { "Sign-in attempt was replaced" }
             tokenStore.save(provider, saved)
@@ -336,11 +346,25 @@ internal fun signInPage(provider: String, success: Boolean): String {
 }
 
 /**
+ * Saves the sign-in a CLI Proxy API account file, its [text], holds, and returns whose it is.
+ * Throws [IllegalArgumentException], saying why, when it holds none.
+ */
+internal fun importAccountFile(text: String, store: TokenStore): Provider {
+    val (owner, tokens) = cliProxyAccount(text)
+    store.save(owner, tokens)
+    return Provider.entries.first { it.oauth == owner }
+}
+
+private const val MOST_ACCOUNT_FILE_BYTES = 1_000_000L
+
+/**
  * The sign-in attempt the screens show. While one waits in the browser, [SignInListenerService]
  * keeps the process from being frozen; every way the attempt ends stops it.
  */
 class SignInViewModel(application: Application) : AndroidViewModel(application) {
-    private val signIn = SignIn(application)
+    private val tokens = TokenStore(application)
+    private val signIn = SignIn(application, tokenStore = tokens)
+    private val main = Handler(Looper.getMainLooper())
     var activeProvider by mutableStateOf<Provider?>(null)
         private set
 
@@ -375,15 +399,50 @@ class SignInViewModel(application: Application) : AndroidViewModel(application) 
         signIn.completePastedCode(pasted, ::finish)
     }
 
+    /** Signs in to [provider] with the CLI Proxy API account file [uri]. */
+    fun importAccount(uri: Uri) {
+        error = null
+        sharedExecutor.execute {
+            val imported = runCatching { importAccountFile(readAccountFile(uri), tokens) }
+            val failure =
+                imported.exceptionOrNull()?.let {
+                    if (it is IllegalArgumentException) it.message else "Could not import the file."
+                }
+            main.post {
+                error = failure
+                // A browser still open for this account has nothing left to do.
+                if (imported.isSuccess && activeProvider == imported.getOrNull()) {
+                    signIn.close()
+                    end()
+                }
+            }
+        }
+    }
+
+    private fun readAccountFile(uri: Uri): String {
+        val stream =
+            getApplication<Application>().contentResolver.openInputStream(uri)
+                ?: throw IOException("no stream for $uri")
+        return stream.source().buffer().use {
+            // Any file can be picked, so read no more than an account file could be.
+            it.request(MOST_ACCOUNT_FILE_BYTES)
+            it.buffer.readUtf8()
+        }
+    }
+
     private fun timedOut() {
         signIn.close()
         finish(Result.failure(IllegalStateException("Sign-in callback timed out")))
     }
 
     private fun finish(result: Result<OAuthTokens>) {
+        error = result.exceptionOrNull()?.let(::signInErrorMessage)
+        end()
+    }
+
+    private fun end() {
         SignInListenerService.stop(getApplication())
         signIn.clearPending()
-        error = result.exceptionOrNull()?.let(::signInErrorMessage)
         activeProvider = null
     }
 

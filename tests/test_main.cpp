@@ -64,6 +64,16 @@ int main(int argc, char **argv)
     }
     qputenv("CLAUDE_CONFIG_DIR", QFile::encodeName(signIns.filePath(QStringLiteral("claude"))));
     qputenv("CODEX_HOME", QFile::encodeName(signIns.filePath(QStringLiteral("codex"))));
+    // Claude Code uses these before the sign-in in its home.
+    qunsetenv("CLAUDE_CODE_OAUTH_TOKEN");
+    qunsetenv("CLAUDE_CODE_OAUTH_CLIENT_ID");
+    // Codex's own, which say where its sign-in renews.
+    qunsetenv("CODEX_REFRESH_TOKEN_URL_OVERRIDE");
+    qunsetenv("CODEX_APP_SERVER_LOGIN_CLIENT_ID");
+    // The Antigravity CLI's is in the keyring unless this is set.
+    qputenv("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1");
+    // The developer's own may be signed in with an API key from anywhere.
+    qputenv("SPEECHER_TEST_ANTIGRAVITY_INSTALLED", "0");
 #ifdef Q_OS_LINUX
     const QString home = signIns.filePath(QStringLiteral("home"));
     const speecher::test::SignInCanaries canaries(home);

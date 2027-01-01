@@ -9,8 +9,19 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTest>
+#include <QUrl>
 
 namespace speecher::test {
+
+inline QByteArray visitCallback(const QUrl &redirect, const QByteArray &query)
+{
+    QTcpSocket browser;
+    browser.connectToHost(QHostAddress::LocalHost, quint16(redirect.port()));
+    browser.write("GET " + redirect.path().toLatin1() + '?' + query + " HTTP/1.1\r\nHost: "
+                  + redirect.authority().toLatin1() + "\r\n\r\n");
+    if (!QTest::qWaitFor([&] { return browser.canReadLine(); }, 5000)) return {};
+    return browser.readLine().trimmed();
+}
 
 inline int httpContentLength(const QByteArray &headers)
 {

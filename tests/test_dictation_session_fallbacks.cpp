@@ -314,7 +314,7 @@ private slots:
         rig.session->startListening();
         QTRY_COMPARE(codex->backgroundPrepareCalls(), 1);
         QVERIFY(rig.settings.edit([](AppSettings &draft) {
-            draft.accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
+            draft.accounts.chatGptSignIn = SignInMethod::Cliproxy;
             return true;
         }));
         preparing.release();

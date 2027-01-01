@@ -4,7 +4,6 @@
 // which fields it can't store.
 #include "core/settings/SettingsCodecs.h"
 
-#include "core/EndpointUrl.h"
 #include "core/ProviderChain.h"
 #include "core/VocabularyScope.h"
 #include "core/settings/CorrectionSettingsCodec.h"
@@ -128,6 +127,11 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
                       load(key, fallback, [fromName](const QVariant &value) { return fromName(value.toString()); }),
                       save(key, toName));
     };
+    const auto signInField = [=](const char *name, auto member, const QString &key, SignInMethod fallback) {
+        return enumField(name, member, key, QString(),
+                         [fallback](const QString &method) { return signInMethodFromName(method, fallback); },
+                         &signInMethodName);
+    };
     // Kept by a codec of its own, which reads and writes the file itself.
     const auto codecField = [=](const char *name, auto member, auto read, auto write) {
         return stored(name, member, [read](const C &codecs) { return read(codecs.m_settings); },
@@ -197,7 +201,8 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
         stored("speech.cloudAddresses", member(&A::speech, &SpeechSettings::cloudAddresses), &C::cloudSpeechAddresses,
                &C::setCloudSpeechAddresses),
         readOnly("speech.claudeEndpointBase", member(&A::speech, &SpeechSettings::claudeEndpointBase),
-                 load(SettingsKeys::ClaudeEndpointBase, QStringLiteral("https://claude.ai"), &QVariant::toString)),
+                 // Claude Code's host; claude.ai answers only browsers.
+                 load(SettingsKeys::ClaudeEndpointBase, QStringLiteral("https://api.anthropic.com"), &QVariant::toString)),
         readOnly("speech.claudeVoicePath", member(&A::speech, &SpeechSettings::claudeVoicePath),
                  load(SettingsKeys::ClaudeVoicePath, QStringLiteral("/api/ws/speech_to_text/voice_stream"),
                       &QVariant::toString)),
@@ -243,24 +248,19 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
         // Tests point their own copy at a server of their own.
         testHook("refinement.anthropicEndpointBase", member(&A::refinement, &RefinementSettings::anthropicEndpointBase)),
 
-        enumField("accounts.openAiAuthMode", member(&A::accounts, &AccountSettings::openAiAuthMode),
-                  SettingsKeys::OpenAiAuthMode, QString(),
-                  [](const QString &name) {
-                      const auto mode = openAiAuthModeFromName(name);
-                      return mode == OpenAiAuthMode::CodexOauth ? OpenAiAuthMode::ChatGpt : mode;
-                  },
-                  &openAiAuthModeName),
-        enumField("accounts.chatGptSignIn", member(&A::accounts, &AccountSettings::chatGptSignIn),
-                  SettingsKeys::ChatGptSignIn, QString(), &chatGptSignInFromName, &chatGptSignInName),
+        signInField("accounts.chatGptSignIn", member(&A::accounts, &AccountSettings::chatGptSignIn),
+                    SettingsKeys::ChatGptSignIn, SignInMethod::Speecher),
+        signInField("accounts.claudeSignIn", member(&A::accounts, &AccountSettings::claudeSignIn),
+                    SettingsKeys::ClaudeSignIn, SignInMethod::Cli),
+        signInField("accounts.geminiSignIn", member(&A::accounts, &AccountSettings::geminiSignIn),
+                    SettingsKeys::GeminiSignIn, SignInMethod::Cli),
         stringField("accounts.openAiCliproxyAccount", member(&A::accounts, &AccountSettings::openAiCliproxyAccount),
                     SettingsKeys::OpenAiCliproxyAccount, QString(), trimmed),
-        enumField("accounts.geminiAuthMode", member(&A::accounts, &AccountSettings::geminiAuthMode),
-                  SettingsKeys::GeminiAuthMode, QString(), &geminiAuthModeFromName, &geminiAuthModeName),
-        enumField("accounts.anthropicAuthMode", member(&A::accounts, &AccountSettings::anthropicAuthMode),
-                  SettingsKeys::AnthropicAuthMode, QString(), &anthropicAuthModeFromName, &anthropicAuthModeName),
         stringField("accounts.anthropicCliproxyAccount",
                     member(&A::accounts, &AccountSettings::anthropicCliproxyAccount),
                     SettingsKeys::AnthropicCliproxyAccount, QString(), trimmed),
+        stringField("accounts.geminiCliproxyAccount", member(&A::accounts, &AccountSettings::geminiCliproxyAccount),
+                    SettingsKeys::GeminiCliproxyAccount, QString(), trimmed),
         stringField("accounts.cliproxyOauthDirConfigured",
                     member(&A::accounts, &AccountSettings::cliproxyOauthDirConfigured), SettingsKeys::CliproxyOauthDir,
                     QString(), trimmed),
@@ -272,8 +272,6 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
                      return codecs.m_settings.value(SettingsKeys::ClaudeCredentialsPath, defaultClaudeCredentialsPath())
                          .toString();
                  }),
-        stringField("accounts.cliproxyBaseUrl", member(&A::accounts, &AccountSettings::cliproxyBaseUrl),
-                    SettingsKeys::CliproxyBaseUrl, QString(), &endpointServerBase),
         stored("refinement.server", member(&A::refinement, &RefinementSettings::server), &C::refinementServer,
                &C::setRefinementServer),
         stored("refinement.localRunner", member(&A::refinement, &RefinementSettings::localRunner),

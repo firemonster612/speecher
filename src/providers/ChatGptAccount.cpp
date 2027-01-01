@@ -189,15 +189,7 @@ void ChatGptAccount::handleReply(const QString &method, const QJsonObject &resul
 
 void ChatGptAccount::readAccount(const QJsonObject &info)
 {
-    // Only a confirmed account selects the plan in Automatic mode. Keep
-    // this selection after logout so billing cannot silently switch to a key.
     m_signedIn = info.value("type").toString() == "chatgpt";
-    if (m_signedIn && !ChatGptProfile::recordPlanUse()) {
-        m_signedIn = false;
-        m_label.clear();
-        finish(QStringLiteral("Could not save your ChatGPT billing choice."));
-        return;
-    }
     m_label = m_signedIn ? info.value("email").toString() : QString{};
     if (m_signedIn) {
         const QString identity = m_label + QLatin1Char('\n') + m_server.tokenAccount();

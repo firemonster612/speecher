@@ -1,6 +1,5 @@
 #include "core/ProviderReadiness.h"
 
-#include "core/CliToolDiscovery.h"
 #include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
 #include "core/EndpointUrl.h"
@@ -27,13 +26,6 @@ QString serverUrl(ProviderRole role, const QString &providerId, const AppSetting
 bool cloudKeysUnread(const AppSettings &settings)
 {
     return settings.unreadSecretKeys.contains(SettingsKeys::CloudSpeechKeys);
-}
-
-bool geminiKeyUnread(const AppSettings &settings)
-{
-    if (settings.accounts.geminiAuthMode == GeminiAuthMode::ApiKey) return cloudKeysUnread(settings);
-    return settings.accounts.geminiAuthMode == GeminiAuthMode::Cliproxy
-        && settings.unreadSecretKeys.contains(SettingsKeys::CliproxyApiKey);
 }
 
 // A role's server connection check, as LiveFacts holds it.
@@ -78,16 +70,10 @@ QString noModel(ProviderRole role)
 QString problemText(FallbackProblem problem, ProviderRole role, const AppSettings &settings,
                     const LiveFacts &facts, const QString &providerId, const QString &label)
 {
-    if (parseProviderId(providerId) == ProviderId::Gemini) {
-        if (problem == FallbackProblem::SignedOut && settings.accounts.geminiAuthMode == GeminiAuthMode::Antigravity) {
-            return CliToolDiscovery::antigravityExecutable().isEmpty()
-                ? QStringLiteral("Install Antigravity CLI and run agy login.") : QStringLiteral("Run agy login to sign in.");
-        }
-        if (problem == FallbackProblem::NoServer) return QStringLiteral("Set the CLI Proxy API server URL.");
-        if (problem == FallbackProblem::NoKey) {
-            return settings.accounts.geminiAuthMode == GeminiAuthMode::Cliproxy
-                ? QStringLiteral("Add the CLI Proxy API server key.") : QStringLiteral("Add a Gemini API key.");
-        }
+    if (problem == FallbackProblem::SignedOut) {
+        const std::optional<ProviderId> provider = parseProviderId(providerId);
+        if (isClaude(provider)) return claudeSignInHelp(settings.accounts.claudeSignIn);
+        if (provider == ProviderId::Gemini) return geminiSignInHelp(settings.accounts.geminiSignIn);
     }
     switch (problem) {
     case FallbackProblem::None:
@@ -135,8 +121,7 @@ ProviderReport providerReport(ProviderRole role, const QString &id, const QStrin
     const FallbackProblem problem = fallbackProblem(role, id, settings, facts);
     const std::optional<ProviderId> provider = parseProviderId(id);
     const bool localRunner = role == ProviderRole::Refinement && provider == ProviderId::Local;
-    const bool cliLogin = provider == ProviderId::Gemini && settings.accounts.geminiAuthMode == GeminiAuthMode::Antigravity;
-    ProviderReport report{id, role, label, providerSignsIn(id) || cliLogin};
+    ProviderReport report{id, role, label, providerSignsIn(id) || provider == ProviderId::Gemini};
     report.problemKind = problem;
     report.configured = problem != FallbackProblem::NoModel && problem != FallbackProblem::NoServer
         && problem != FallbackProblem::NoKey && problem != FallbackProblem::NotDownloaded
@@ -149,8 +134,7 @@ ProviderReport providerReport(ProviderRole role, const QString &id, const QStrin
     const bool runnerUnchecked = localRunner && (!facts.runnersChecked || facts.detectingRunners);
     const bool serverUnchecked = provider == ProviderId::Endpoint && !endpointCheck(role, id, facts).answered();
     // A cloud service with a key works until a check says otherwise.
-    const bool keyUnread = (provider == ProviderId::Cloud && cloudKeysUnread(settings))
-        || (provider == ProviderId::Gemini && geminiKeyUnread(settings));
+    const bool keyUnread = provider == ProviderId::Cloud && cloudKeysUnread(settings);
     if (problem != FallbackProblem::None) {
         report.usable = false;
     } else if (!signInUnseen && !runnerUnchecked && !serverUnchecked && !keyUnread) {
@@ -209,17 +193,6 @@ FallbackProblem fallbackProblem(ProviderRole role, const QString &providerId, co
     if (role == ProviderRole::Speech && fallbackSkipsSpokenLanguage(settings.speech, providerId)) {
         return FallbackProblem::SpokenLanguage;
     }
-    if (provider == ProviderId::Gemini) {
-        const auto &accounts = settings.accounts;
-        if (accounts.geminiAuthMode == GeminiAuthMode::Antigravity) {
-            if (CliToolDiscovery::antigravityExecutable().isEmpty()) return FallbackProblem::SignedOut;
-        } else if (accounts.geminiAuthMode == GeminiAuthMode::Cliproxy) {
-            if (accounts.cliproxyBaseUrl.isEmpty()) return FallbackProblem::NoServer;
-            if (!geminiKeyUnread(settings) && accounts.cliproxyApiKey.isEmpty()) return FallbackProblem::NoKey;
-        } else if (!geminiKeyUnread(settings) && accounts.geminiApiKey.isEmpty()) {
-            return FallbackProblem::NoKey;
-        }
-    }
     if ((provider == ProviderId::Endpoint || provider == ProviderId::Cloud)
         && serverUrl(role, providerId, settings).isEmpty()) {
         return FallbackProblem::NoServer;
@@ -234,8 +207,7 @@ FallbackProblem fallbackProblem(ProviderRole role, const QString &providerId, co
             return FallbackProblem::CheckFailed;
         }
     }
-    const bool usesLogin = provider != ProviderId::Gemini || settings.accounts.geminiAuthMode == GeminiAuthMode::Antigravity;
-    if (usesLogin && !facts.signedIn.value(providerId, true)) {
+    if (!facts.signedIn.value(providerId, true)) {
         return FallbackProblem::SignedOut;
     }
     return facts.reachability == Reachability::Offline && needsInternet(role, providerId, settings)
@@ -249,12 +221,7 @@ bool needsInternet(ProviderRole role, const QString &providerId, const AppSettin
     if (provider == ProviderId::Endpoint || provider == ProviderId::Cloud) {
         return !isLocalNetworkServer(serverUrl(role, providerId, settings));
     }
-    if (provider == ProviderId::Gemini) {
-        const auto &accounts = settings.accounts;
-        if (accounts.geminiAuthMode == GeminiAuthMode::Cliproxy) return !isLocalNetworkServer(accounts.cliproxyBaseUrl);
-        return accounts.geminiAuthMode != GeminiAuthMode::ApiKey || !isLocalNetworkServer(accounts.geminiBaseUrl);
-    }
-    return providerSignsIn(providerId);
+    return provider == ProviderId::Gemini || providerSignsIn(providerId);
 }
 
 ProviderFailure noInternetFailure()
@@ -304,15 +271,41 @@ bool failedOffline(ProviderRole role, const QString &providerId, ProviderFailure
         && reachability == Reachability::Offline && needsInternet(role, providerId, settings);
 }
 
+QString geminiSignInHelp(SignInMethod method)
+{
+    switch (method) {
+    case SignInMethod::Cli:
+        return QStringLiteral("Run agy login to sign in to Gemini.");
+    case SignInMethod::Cliproxy:
+        return QStringLiteral("Choose a CLI Proxy API account for Gemini on Models.");
+    case SignInMethod::Speecher:
+        break;
+    }
+    return QStringLiteral("Sign in to Gemini on Models.");
+}
+
+QString claudeSignInHelp(SignInMethod method)
+{
+    switch (method) {
+    case SignInMethod::Cli:
+        return QStringLiteral("Run claude and use /login to sign in to Claude.");
+    case SignInMethod::Cliproxy:
+        return QStringLiteral("Choose a CLI Proxy API account for Claude on Models.");
+    case SignInMethod::Speecher:
+        break;
+    }
+    return QStringLiteral("Sign in to Claude on Models.");
+}
+
 bool signInDescribes(const QString &providerId, const AccountSettings &accounts, const AccountSettings &saved)
 {
-    if (providerId == providerKey(ProviderId::Gemini)) {
-        return accounts.geminiAuthMode == GeminiAuthMode::Antigravity && saved.geminiAuthMode == GeminiAuthMode::Antigravity;
+    const std::optional<ProviderId> provider = parseProviderId(providerId);
+    if (provider == ProviderId::Gemini) return sameGeminiSignIn(accounts, saved);
+    if (isClaude(provider)) return sameClaudeSignIn(accounts, saved);
+    if (provider == ProviderId::Codex || provider == ProviderId::AstraPlan || provider == ProviderId::OpenAi) {
+        return sameChatGptSignIn(accounts, saved);
     }
-    if (!providerSignsIn(providerId)) return false;
-    const bool chatGpt =
-        providerId == providerKey(ProviderId::Codex) || providerId == providerKey(ProviderId::AstraPlan);
-    return !chatGpt || sameChatGptSignIn(accounts, saved);
+    return providerSignsIn(providerId);
 }
 
 bool providerSignsIn(const QString &providerId)

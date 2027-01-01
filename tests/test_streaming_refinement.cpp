@@ -7,8 +7,8 @@
 
 using namespace speecher::test;
 
-// OpenAI's Responses refiner or Anthropic's Messages one, run alike by the
-// stream tests, each speaking its own SSE dialect.
+// OpenAI's Responses transcription or Anthropic's Messages refiner, run alike
+// by the stream tests, each speaking its own SSE dialect.
 struct EitherRefiner {
     explicit EitherRefiner(bool anthropic, int requestTimeoutMs = 20000, int absoluteDeadlineMs = 120000)
         : anthropic(anthropic)
@@ -17,20 +17,22 @@ struct EitherRefiner {
     {
     }
     QObject *object() { return anthropic ? static_cast<QObject *>(&claude) : &openAi; }
-    // fast asks for Fast: OpenAI's priority tier, Opus's fast mode.
+    // fast asks for Opus's fast mode.
     void refine(quint16 port, bool fast = false)
     {
         const QString endpoint = QStringLiteral("http://127.0.0.1:%1/v1").arg(port);
         if (anthropic) {
-            claude.refine(QStringLiteral("hello"), {}, QStringLiteral("token"), endpoint,
-                          fast ? QStringLiteral("claude-opus-5") : QStringLiteral("claude-test"),
-                          QStringLiteral("low"), fast, QStringLiteral("balanced"), {});
+            refineText(claude, endpoint, fast);
         } else {
-            openAi.refine(QStringLiteral("hello"), {}, QStringLiteral("token"), {}, {}, endpoint,
-                          fast ? QStringLiteral("acct-id") : QString(), QStringLiteral("gpt-test"),
-                          QStringLiteral("low"), fast ? QStringLiteral("fast") : QStringLiteral("standard"),
-                          QStringLiteral("balanced"), {});
+            const ServiceChoice choice{.model = QStringLiteral("gpt-6.3-astra")};
+            openAi.transcribe(QByteArray(32, '\0'), {}, {}, QStringLiteral("token"), endpoint, choice, {}, {}, false);
         }
+    }
+    static void refineText(AnthropicApiRefiner &refiner, const QString &endpoint, bool fast = false)
+    {
+        refiner.refine(QStringLiteral("hello"), {}, QStringLiteral("token"), endpoint,
+                       fast ? QStringLiteral("claude-opus-5") : QStringLiteral("claude-test"),
+                       QStringLiteral("low"), fast, QStringLiteral("balanced"), {});
     }
     void cancel()
     {
@@ -64,17 +66,17 @@ class StreamingRefinementTests : public QObject {
     Q_OBJECT
 
 private slots:
-    // Both refiners stream through StreamingRefinement, so the tests of what
-    // it alone decides drive one of them.
+    // Both stream through StreamingRefinement, so the tests of what it alone
+    // decides drive Claude's, which refines text.
     void timeoutDuringDeltaStopsBufferedEvents()
     {
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        EitherRefiner refiner(false, 500, 5000);
-        QSignalSpy completed(&refiner.openAi, &OpenAiRefiner::completed);
-        QSignalSpy failed(&refiner.openAi, &OpenAiRefiner::failed);
-        QSignalSpy deltas(&refiner.openAi, &OpenAiRefiner::delta);
-        connect(&refiner.openAi, &OpenAiRefiner::delta, this, [&] {
+        EitherRefiner refiner(true, 500, 5000);
+        QSignalSpy completed(&refiner.claude, &AnthropicApiRefiner::completed);
+        QSignalSpy failed(&refiner.claude, &AnthropicApiRefiner::failed);
+        QSignalSpy deltas(&refiner.claude, &AnthropicApiRefiner::delta);
+        connect(&refiner.claude, &AnthropicApiRefiner::delta, this, [&] {
             if (deltas.size() == 1) QVERIFY(failed.wait(1500));
         });
         refiner.refine(server.serverPort());
@@ -110,7 +112,6 @@ private slots:
         // deadline, which fails with the same message, stays out of the way.
         EitherRefiner refiner(anthropic, 1500, 60000);
         QSignalSpy failed(refiner.object(), SIGNAL(failed(speecher::ProviderFailure)));
-        QSignalSpy deltas(refiner.object(), SIGNAL(delta(QString)));
         refiner.refine(server.serverPort());
         QTRY_VERIFY(server.hasPendingConnections());
         QTcpSocket *socket = server.nextPendingConnection();
@@ -124,7 +125,6 @@ private slots:
         activity.start(50);
         QTest::qWait(2000);
         QCOMPARE(failed.size(), 0);
-        QCOMPARE(deltas.size(), 0);
         // SSE comments are no progress: a server that sends only keepalives
         // times out all the same.
         activity.stop();
@@ -150,14 +150,15 @@ private slots:
         QSignalBlocker systemReports(QNetworkInformation::instance());
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        OpenAiRefiner refiner(nullptr, 5000, 5000);
-        QSignalSpy completed(&refiner, &OpenAiRefiner::completed);
+        AnthropicApiRefiner refiner(nullptr, 5000, 5000);
+        QSignalSpy completed(&refiner, &AnthropicApiRefiner::completed);
         const QString endpoint = QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort());
-        const QByteArray body = "event: response.output_text.delta\ndata: {\"delta\":\"Hi.\"}\n\n"
-                                "event: response.completed\ndata: {}\n\n";
+        const QByteArray body = "event: content_block_delta\n"
+                                "data: {\"delta\":{\"type\":\"text_delta\",\"text\":\"Hi.\"}}\n\n"
+                                "event: message_stop\ndata: {}\n\n";
         QTcpSocket *socket = nullptr;
         const auto refine = [&] {
-            refiner.refine("hi", {}, "token", {}, {}, endpoint, {}, "gpt-test", "low", "standard", "balanced", {});
+            EitherRefiner::refineText(refiner, endpoint);
             QTRY_VERIFY(server.hasPendingConnections() || (socket && socket->bytesAvailable()));
             if (server.hasPendingConnections()) socket = server.nextPendingConnection();
             QVERIFY(!readHttpRequest(socket, 1000).isEmpty());
@@ -181,16 +182,16 @@ private slots:
     {
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        EitherRefiner refiner(false, 500, 5000);
-        QSignalSpy completed(&refiner.openAi, &OpenAiRefiner::completed);
-        QSignalSpy failed(&refiner.openAi, &OpenAiRefiner::failed);
+        EitherRefiner refiner(true, 500, 5000);
+        QSignalSpy completed(&refiner.claude, &AnthropicApiRefiner::completed);
+        QSignalSpy failed(&refiner.claude, &AnthropicApiRefiner::failed);
         refiner.refine(server.serverPort(), true);
         for (int attempt = 0; attempt < 3; ++attempt) {
             QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1500);
             QTcpSocket *socket = server.nextPendingConnection();
             const QByteArray request = readHttpRequest(socket, 1000);
             QVERIFY(!request.isEmpty());
-            QCOMPARE(requestBody(request).contains(QStringLiteral("service_tier")), attempt != 1);
+            QCOMPARE(requestBody(request).contains(QStringLiteral("speed")), attempt != 1);
             if (attempt != 1) continue;
             socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n"
                           + refiner.textFrame("ok") + refiner.doneFrame());
@@ -217,14 +218,14 @@ private slots:
         QFETCH(QString, onDelta);
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        EitherRefiner refiner(false);
-        QSignalSpy completed(&refiner.openAi, &OpenAiRefiner::completed);
-        QSignalSpy failed(&refiner.openAi, &OpenAiRefiner::failed);
-        QSignalSpy deltas(&refiner.openAi, &OpenAiRefiner::delta);
-        connect(&refiner.openAi, &OpenAiRefiner::delta, this, [&] {
+        EitherRefiner refiner(true);
+        QSignalSpy completed(&refiner.claude, &AnthropicApiRefiner::completed);
+        QSignalSpy failed(&refiner.claude, &AnthropicApiRefiner::failed);
+        QSignalSpy deltas(&refiner.claude, &AnthropicApiRefiner::delta);
+        connect(&refiner.claude, &AnthropicApiRefiner::delta, this, [&] {
             if (onDelta == u"cancel") refiner.cancel();
             else if (onDelta == u"refine") refiner.refine(server.serverPort());
-            else QMetaObject::invokeMethod(&refiner.openAi, [&refiner] { refiner.cancel(); }, Qt::QueuedConnection);
+            else QMetaObject::invokeMethod(&refiner.claude, [&refiner] { refiner.cancel(); }, Qt::QueuedConnection);
         });
         refiner.refine(server.serverPort());
         QTRY_VERIFY(server.hasPendingConnections());
@@ -327,9 +328,9 @@ private slots:
                 socket->disconnectFromHost();
             });
         });
-        OpenAiRefiner refiner;
-        QSignalSpy failed(&refiner, &OpenAiRefiner::failed);
-        refiner.refine("hello", {}, "token", {}, {}, endpoint, {}, "gpt-test", "low", "standard", "balanced", {});
+        AnthropicApiRefiner refiner;
+        QSignalSpy failed(&refiner, &AnthropicApiRefiner::failed);
+        EitherRefiner::refineText(refiner, endpoint);
         // Windows retries a refused connection for a few seconds before it
         // reports it; the 10 s connect budget is not what fails it.
         QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 8000);
@@ -429,10 +430,10 @@ private slots:
         QFETCH(bool, error);
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        EitherRefiner refiner(false);
-        QSignalSpy completed(&refiner.openAi, &OpenAiRefiner::completed);
-        QSignalSpy failed(&refiner.openAi, &OpenAiRefiner::failed);
-        connect(&refiner.openAi, &OpenAiRefiner::failed, this,
+        EitherRefiner refiner(true);
+        QSignalSpy completed(&refiner.claude, &AnthropicApiRefiner::completed);
+        QSignalSpy failed(&refiner.claude, &AnthropicApiRefiner::failed);
+        connect(&refiner.claude, &AnthropicApiRefiner::failed, this,
                 [] { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); });
         refiner.refine(server.serverPort());
         QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
@@ -469,47 +470,44 @@ private slots:
         QCOMPARE(server.requests.size(), 1);
     }
 
-    void openAiRefinerRetriesAtStandardSpeedAndLatchesOnlyTheRefusedTier()
+    // A tier the provider refused is not asked for again this session; the
+    // others still are.
+    void onlyTheRefusedTierIsLatched()
     {
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
-        OpenAiRefiner refiner;
-        QSignalSpy completed(&refiner, &OpenAiRefiner::completed);
-        const auto refine = [&](const QString &speed) {
-            refiner.refine(QStringLiteral("hello"), {}, QStringLiteral("token"), {}, {},
-                           QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort()), QStringLiteral("acct-id"),
-                           QStringLiteral("gpt-6-astra"), QStringLiteral("low"), speed, QStringLiteral("balanced"), {});
+        FakeServer server;
+        const QByteArray done = httpResponse("200 OK", "text/event-stream", "event: text\ndata: hi\n\nevent: done\ndata: {}\n\n");
+        server.route("POST /v1/refine", httpResponse("400 Bad Request", "application/json", "{}"));
+        for (int i = 0; i < 3; ++i) server.route("POST /v1/refine", done);
+        StreamingRefinement stream(QStringLiteral("Test"),
+            [](const QByteArray &name, const QByteArray &data) {
+                using Event = StreamingRefinement::Event;
+                return name == "done" ? Event{Event::Complete, {}} : Event{Event::Delta, QString::fromUtf8(data)};
+            },
+            [](const QByteArray &, const QString &fallback) { return fallback; }, 2000, 5000);
+        QSignalSpy completed(&stream, &StreamingRefinement::completed);
+        QList<bool> askedForFast;
+        const auto start = [&](const QString &tier) {
+            stream.start([&](bool fast) -> std::optional<StreamingRefinement::Request> {
+                askedForFast.append(fast);
+                return StreamingRefinement::Request{QNetworkRequest(QUrl(server.origin() + "/v1/refine")), "{}"};
+            }, tier);
         };
-        const auto nextRequest = [&server](QTcpSocket **socket) {
-            if (!QTest::qWaitFor([&server] { return server.hasPendingConnections(); }, 1000)) return QJsonObject();
-            *socket = server.nextPendingConnection();
-            return requestBody(readHttpRequest(*socket, 1000));
-        };
-        QTcpSocket *socket = nullptr;
 
-        refine(QStringLiteral("ultrafast"));
-        QCOMPARE(nextRequest(&socket).value(QStringLiteral("service_tier")).toString(), QStringLiteral("ultrafast"));
-        socket->write(httpResponse("400 Bad Request", "application/json",
-                                   R"({"error":{"message":"fast mode unavailable"}})"));
-        QVERIFY(!nextRequest(&socket).contains(QStringLiteral("service_tier")));
-        socket->write(httpResponse("200 OK", "text/event-stream",
-                                   "event: response.output_text.delta\ndata: {\"delta\":\"standard-ok\"}\n\n"
-                                   "event: response.completed\ndata: {}\n\n"));
-        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 1000);
-        QCOMPARE(completed.first().first().toString(), QStringLiteral("standard-ok"));
-
-        // Ultrafast was refused, not Fast, so Fast is still asked for.
-        refine(QStringLiteral("fast"));
-        QCOMPARE(nextRequest(&socket).value(QStringLiteral("service_tier")).toString(), QStringLiteral("priority"));
-        refiner.cancel();
+        start(QStringLiteral("ultrafast"));
+        QTRY_COMPARE(completed.size(), 1);
+        start(QStringLiteral("ultrafast"));
+        QTRY_COMPARE(completed.size(), 2);
+        start(QStringLiteral("priority"));
+        QTRY_COMPARE(completed.size(), 3);
+        QCOMPARE(askedForFast, (QList<bool>{true, false, false, true}));
     }
 
     void fastFallbackSharesTheAbsoluteDeadline()
     {
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        EitherRefiner refiner(false, 1500, 2000);
-        QSignalSpy failed(&refiner.openAi, &OpenAiRefiner::failed);
+        EitherRefiner refiner(true, 1500, 2000);
+        QSignalSpy failed(&refiner.claude, &AnthropicApiRefiner::failed);
 
         QElapsedTimer elapsed;
         elapsed.start();
@@ -536,7 +534,7 @@ private slots:
             return readHttpRequest(*socket, 1000);
         };
         const auto asksForFast = [](const QByteArray &request) {
-            const bool header = request.left(request.indexOf("\r\n\r\n")).toLower().contains("anthropic-beta: fast-mode-2026-02-01");
+            const bool header = request.left(request.indexOf("\r\n\r\n")).contains("fast-mode-2026-02-01");
             const bool speed = requestBody(request).value(QStringLiteral("speed")).toString() == QStringLiteral("fast");
             return header && speed;
         };
@@ -560,19 +558,19 @@ private slots:
         refiner.cancel();
     }
 
-    void openAiRefinerFailsOnceWhenBothSpeedsFail()
+    void aRefinerFailsOnceWhenBothSpeedsFail()
     {
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        EitherRefiner refiner(false);
-        QSignalSpy completed(&refiner.openAi, &OpenAiRefiner::completed);
-        QSignalSpy failed(&refiner.openAi, &OpenAiRefiner::failed);
+        EitherRefiner refiner(true);
+        QSignalSpy completed(&refiner.claude, &AnthropicApiRefiner::completed);
+        QSignalSpy failed(&refiner.claude, &AnthropicApiRefiner::failed);
         refiner.refine(server.serverPort(), true);
 
         for (int attempt = 0; attempt < 2; ++attempt) {
             QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
             QTcpSocket *socket = server.nextPendingConnection();
-            QCOMPARE(requestBody(readHttpRequest(socket, 1000)).contains(QStringLiteral("service_tier")), attempt == 0);
+            QCOMPARE(requestBody(readHttpRequest(socket, 1000)).contains(QStringLiteral("speed")), attempt == 0);
             socket->write(httpResponse("400 Bad Request", "application/json", R"({"error":{"message":"nope"}})"));
         }
 

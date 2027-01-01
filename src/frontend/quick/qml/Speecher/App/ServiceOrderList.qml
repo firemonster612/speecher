@@ -77,7 +77,7 @@ Column {
                 }
                 Button {
                     objectName: "fix_" + actions.modelData
-                    text: actions.plan && Accounts.chatGpt.signedIn ? Schema.row("openAiAuthMode").account : Words.fix
+                    text: actions.plan && Accounts.chatGpt.signedIn ? Schema.row("chatGptSignIn").account : Words.fix
                     size: "small"
                     visible: actions.plan || ModelText.hasFix(actions.service, actions.unknown)
                     onClicked: sheet.openFor(list.role, actions.modelData)
