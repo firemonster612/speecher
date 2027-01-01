@@ -110,28 +110,45 @@ fun endpointSpeechUpload(
     )
 
 /**
- * Transcription by [upload]: the whole recording, as a WAV file, POSTed once [stop] is called. The
- * recording waits in a file in [cacheDir], deleted once sent or cancelled, so a long dictation does
- * not sit in memory, but for what [mayWrite] keeps off the disk. A server that streams answers with
- * server-sent events, shown as they arrive. The audio is sent once, so a failure ends the
- * dictation, keeping any text the stream already produced.
- *
- * A batch server sends nothing while it transcribes, so [inactivityMillis] allows a long recording
- * on a slow machine; [deadlineMillis] caps a server that keeps trickling.
+ * Transcription of the whole recording by [transcribe], once [stop] is called. The recording waits
+ * in a file in [cacheDir], deleted once sent or cancelled, so a long dictation does not sit in
+ * memory, but for what [mayWrite] keeps off the disk. [transcribe] returns the words and reports
+ * those so far as they arrive. The audio is sent once, so a failure ends the dictation, keeping any
+ * text already reported.
  */
 class SpeechUploadClient(
-    private val http: OkHttpClient,
-    private val upload: SpeechUpload,
     cacheDir: File,
     private val events: (SpeechEvent) -> Unit,
-    private val inactivityMillis: Long = 60_000,
-    private val deadlineMillis: Long = 300_000,
     mayWrite: () -> Boolean = { true },
+    private val transcribe:
+        (audio: SpeechAudio, cancellation: Cancellation, onText: (String) -> Unit) -> String,
 ) : SpeechClient {
+    /**
+     * Transcription by [upload], the recording POSTed as a WAV file. A batch server sends nothing
+     * while it transcribes, so [inactivityMillis] allows a long recording on a slow machine;
+     * [deadlineMillis] caps a server that keeps trickling.
+     */
+    constructor(
+        http: OkHttpClient,
+        upload: SpeechUpload,
+        cacheDir: File,
+        events: (SpeechEvent) -> Unit,
+        inactivityMillis: Long = UPLOAD_INACTIVITY_MILLIS,
+        deadlineMillis: Long = UPLOAD_DEADLINE_MILLIS,
+        mayWrite: () -> Boolean = { true },
+    ) : this(
+        cacheDir,
+        events,
+        mayWrite,
+        { audio, cancellation, onText ->
+            send(http, upload, audio, cancellation, inactivityMillis, deadlineMillis, onText)
+        },
+    )
+
     /** Used only under its own lock until [stopped]. */
     private val recording = SpeechAudio(newRecording(cacheDir), mayWrite = mayWrite)
     private val cancellation = Cancellation()
-    private val streamed = StringBuilder()
+    private var heard = ""
     private var stopped = false
     @Volatile private var cancelled = false
 
@@ -143,7 +160,7 @@ class SpeechUploadClient(
         if (!endRecording()) return
         thread(isDaemon = true, name = "speech-endpoint") {
             try {
-                transcribe()
+                finish()
             } finally {
                 recording.delete()
             }
@@ -161,20 +178,24 @@ class SpeechUploadClient(
     private fun endRecording(): Boolean =
         synchronized(recording) { !stopped.also { stopped = true } }
 
-    private fun transcribe() {
+    private fun finish() {
         if (recording.bytes == 0L) {
             emit(SpeechEvent.Completed)
             return
         }
         try {
-            val text = upload().trim()
+            val text =
+                transcribe(recording, cancellation) {
+                        heard = it
+                        emit(SpeechEvent.Partial(it))
+                    }
+                    .trim()
             if (text.isNotEmpty()) emit(SpeechEvent.Final(text))
             emit(SpeechEvent.Completed)
         } catch (error: Exception) {
             // Text the stream already produced is the dictation, cut short; the audio is not sent
             // again, so keep what arrived.
-            val heard = streamed.trim()
-            if (heard.isNotEmpty()) emit(SpeechEvent.Final(heard.toString()))
+            if (heard.isNotBlank()) emit(SpeechEvent.Final(heard.trim()))
             emit(SpeechEvent.Failed(failureKind(error), error.message.orEmpty()))
         }
     }
@@ -182,66 +203,81 @@ class SpeechUploadClient(
     private fun emit(event: SpeechEvent) {
         if (!cancelled) events(event)
     }
+}
 
-    private fun upload(): String {
-        val call =
-            serverHttp(http)
-                .newBuilder()
-                .readTimeout(inactivityMillis, TimeUnit.MILLISECONDS)
-                .build()
-                .newCall(upload.request(wavBody(recording)))
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(deadlineMillis)
-        return cancellation.request(call::cancel, deadline) {
-            call.execute().use { response ->
-                if (!response.isSuccessful)
-                    throw ProviderFailure(
-                        upload.failureKind(response.code),
-                        "${upload.name} failed with HTTP ${response.code}",
-                        response.code,
-                    )
-                if (response.header("Content-Type").orEmpty().startsWith("text/event-stream"))
-                    readStream(response.body.charStream().buffered())
-                else
-                    upload.transcript(response.body.string())
-                        ?: throw ProviderFailure(
-                            ProviderFailureKind.InvalidResult,
-                            "${upload.name}'s answer held no transcript",
-                        )
-            }
-        }
-    }
+internal const val UPLOAD_INACTIVITY_MILLIS = 60_000L
 
-    /**
-     * `transcript.text.delta` events carry pieces, `transcript.text.done` the whole. Speaches
-     * before 0.9 sends untyped `{"text": …}` events, one per segment.
-     */
-    private fun readStream(reader: BufferedReader): String {
-        var done = ""
-        forEachServerSentEvent(reader) { name, data ->
-            val event = jsonObject(data) ?: JsonObject(emptyMap())
-            val type = event.string("type") ?: name
-            if (type == "error" || name == "error")
+internal const val UPLOAD_DEADLINE_MILLIS = 300_000L
+
+/** Sends [audio] as [upload] has it, and returns the words the service answers with. */
+private fun send(
+    http: OkHttpClient,
+    upload: SpeechUpload,
+    audio: SpeechAudio,
+    cancellation: Cancellation,
+    inactivityMillis: Long,
+    deadlineMillis: Long,
+    onText: (String) -> Unit,
+): String {
+    val call =
+        serverHttp(http)
+            .newBuilder()
+            .readTimeout(inactivityMillis, TimeUnit.MILLISECONDS)
+            .build()
+            .newCall(upload.request(wavBody(audio)))
+    val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(deadlineMillis)
+    return cancellation.request(call::cancel, deadline) {
+        call.execute().use { response ->
+            if (!response.isSuccessful)
                 throw ProviderFailure(
-                    streamedErrorKind(event["error"] as? JsonObject ?: JsonObject(emptyMap())),
-                    "${upload.name} streamed an error",
+                    upload.failureKind(response.code),
+                    "${upload.name} failed with HTTP ${response.code}",
+                    response.code,
                 )
-            val piece =
-                when (type) {
-                    "transcript.text.delta" -> event.text("delta")
-                    "" -> spacedSegment(streamed, event.text("text").trim())
-                    "transcript.text.done" -> {
-                        done = event.text("text")
-                        ""
-                    }
-                    else -> ""
-                }
-            if (piece.isNotEmpty()) {
-                streamed.append(piece)
-                emit(SpeechEvent.Partial(streamed.toString()))
-            }
+            if (response.header("Content-Type").orEmpty().startsWith("text/event-stream"))
+                readStream(upload.name, response.body.charStream().buffered(), onText)
+            else
+                upload.transcript(response.body.string())
+                    ?: throw ProviderFailure(
+                        ProviderFailureKind.InvalidResult,
+                        "${upload.name}'s answer held no transcript",
+                    )
         }
-        return done.ifEmpty { streamed.toString() }
     }
+}
+
+/**
+ * `transcript.text.delta` events carry pieces, `transcript.text.done` the whole. Speaches before
+ * 0.9 sends untyped `{"text": …}` events, one per segment.
+ */
+private fun readStream(
+    service: String,
+    reader: BufferedReader,
+    onText: (String) -> Unit,
+): String {
+    val streamed = StringBuilder()
+    var done = ""
+    forEachServerSentEvent(reader) { name, data ->
+        val event = jsonObject(data) ?: JsonObject(emptyMap())
+        val type = event.string("type") ?: name
+        if (type == "error" || name == "error")
+            throw ProviderFailure(
+                streamedErrorKind(event["error"] as? JsonObject ?: JsonObject(emptyMap())),
+                "$service streamed an error",
+            )
+        val piece =
+            when (type) {
+                "transcript.text.delta" -> event.text("delta")
+                "" -> spacedSegment(streamed, event.text("text").trim())
+                "transcript.text.done" -> {
+                    done = event.text("text")
+                    ""
+                }
+                else -> ""
+            }
+        if (piece.isNotEmpty()) onText(streamed.append(piece).toString())
+    }
+    return done.ifEmpty { streamed.toString() }
 }
 
 /** Directories whose recordings left by a process that died mid-dictation are deleted. */

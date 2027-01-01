@@ -16,6 +16,15 @@ class ProvidersTest {
             SpeechProvider.Endpoint,
             resolveSpeech(SpeechProvider.Endpoint, setOf(Provider.ChatGpt)),
         )
+        // So does the model chosen for an account, while that account is signed in.
+        assertEquals(
+            SpeechProvider.ChatGptAstra,
+            resolveSpeech(SpeechProvider.ChatGptAstra, setOf(Provider.Claude, Provider.ChatGpt)),
+        )
+        assertEquals(
+            SpeechProvider.Claude,
+            resolveSpeech(SpeechProvider.ChatGptAstra, setOf(Provider.Claude)),
+        )
         // Preferred provider is signed in: keep it.
         assertEquals(
             Provider.Claude,

@@ -166,6 +166,7 @@ data class SpeecherSettings(
     fun transcribesWithoutAccount(keyed: Set<CloudSpeechService>): Boolean =
         when (val provider = transcriptionProvider) {
             SpeechProvider.ChatGpt,
+            SpeechProvider.ChatGptAstra,
             SpeechProvider.Claude -> false
             SpeechProvider.Endpoint -> speechEndpoint.server.isNotEmpty()
             is SpeechProvider.Cloud -> cloudSpeechReady(provider.service, keyed)

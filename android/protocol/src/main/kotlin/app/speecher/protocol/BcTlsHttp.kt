@@ -6,13 +6,24 @@ import java.io.DataInputStream
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
 import java.util.UUID
 import java.util.zip.GZIPInputStream
 
-class HttpBody(val contentType: String, val bytes: ByteArray)
+/** A request body of [length] bytes, which [writeTo] writes as it is sent. */
+class HttpBody(
+    val contentType: String,
+    val length: Long,
+    val writeTo: (OutputStream) -> Unit,
+) {
+    constructor(
+        contentType: String,
+        bytes: ByteArray,
+    ) : this(contentType, bytes.size.toLong(), { it.write(bytes) })
+}
 
 class HttpResponse(val status: Int, val body: ByteArray)
 
@@ -78,7 +89,7 @@ fun <T> httpPostStreaming(
             headers +
             linkedMapOf(
                 "Content-Type" to body.contentType,
-                "Content-Length" to body.bytes.size.toString(),
+                "Content-Length" to body.length.toString(),
                 "Accept-Encoding" to "gzip",
                 "Connection" to "close",
             )
@@ -110,7 +121,7 @@ fun <T> httpPostStreaming(
                         "\r\n")
                     .toByteArray(Charsets.UTF_8),
             )
-            output.write(body.bytes)
+            body.writeTo(output)
             output.flush()
             readResponse(BufferedInputStream(tls?.inputStream ?: socket.getInputStream()), read)
         }

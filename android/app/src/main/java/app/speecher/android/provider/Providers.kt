@@ -28,7 +28,11 @@ val Provider.label: String
  * the [name], so it never changes.
  */
 sealed class SpeechProvider(val name: String, val account: Provider?) {
+    /** GPT Live Transcribe, which streams. */
     data object ChatGpt : SpeechProvider("ChatGpt", Provider.ChatGpt)
+
+    /** GPT-6.3 Astra, on the same ChatGPT plan. */
+    data object ChatGptAstra : SpeechProvider("ChatGptAstra", Provider.ChatGpt)
 
     data object Claude : SpeechProvider("Claude", Provider.Claude)
 
@@ -38,7 +42,7 @@ sealed class SpeechProvider(val name: String, val account: Provider?) {
 
     companion object {
         val entries: List<SpeechProvider> by lazy {
-            listOf(ChatGpt, Claude, Endpoint) + cloudSpeechServices.map(::Cloud)
+            listOf(ChatGpt, ChatGptAstra, Claude, Endpoint) + cloudSpeechServices.map(::Cloud)
         }
     }
 }
@@ -47,7 +51,8 @@ sealed class SpeechProvider(val name: String, val account: Provider?) {
 val SpeechProvider.label: String
     get() =
         when (this) {
-            SpeechProvider.ChatGpt -> Provider.ChatGpt.label
+            SpeechProvider.ChatGpt,
+            SpeechProvider.ChatGptAstra -> Provider.ChatGpt.label
             SpeechProvider.Claude -> Provider.Claude.label
             SpeechProvider.Endpoint -> "Custom Endpoint"
             is SpeechProvider.Cloud -> service.label
@@ -59,7 +64,14 @@ enum class CleanupProvider(val account: Provider) {
     Claude(Provider.Claude),
 }
 
-/** The account's speech service. */
+/** ChatGPT's speech models, each a speech service of its own, as on the desktop. */
+val chatGptSpeechModels: Map<SpeechProvider, String> =
+    mapOf(
+        SpeechProvider.ChatGpt to "GPT Live Transcribe",
+        SpeechProvider.ChatGptAstra to "GPT-6.3 Astra",
+    )
+
+/** The account's speech service, its first where it has several. */
 val Provider.speech: SpeechProvider
     get() = SpeechProvider.entries.first { it.account == this }
 
@@ -67,29 +79,30 @@ val Provider.speech: SpeechProvider
 val Provider.cleanup: CleanupProvider
     get() = CleanupProvider.entries.first { it.account == this }
 
-/** Only ChatGPT has a batch speech-to-text pass; both Insert buttons can run it. */
+/** Only GPT Live Transcribe has a batch speech-to-text pass; both Insert buttons can run it. */
 val SpeechProvider.hasBatchTranscription: Boolean
     get() = this == SpeechProvider.ChatGpt
 
 /**
- * Claude Voice, a Custom Endpoint and most cloud services take key terms as hints; ChatGPT's speech
- * service takes none.
+ * Claude Voice, GPT-6.3 Astra, a Custom Endpoint and most cloud services take key terms as hints;
+ * GPT Live Transcribe takes none.
  */
 val SpeechProvider.takesKeyTerms: Boolean
     get() =
         when (this) {
             SpeechProvider.ChatGpt -> false
+            SpeechProvider.ChatGptAstra,
             SpeechProvider.Claude,
             SpeechProvider.Endpoint -> true
             is SpeechProvider.Cloud -> service.vocabulary != CloudVocabulary.None
         }
 
 /**
- * A Custom Endpoint and the cloud services transcribe the whole recording once it stops, so no
- * words show before.
+ * GPT-6.3 Astra, a Custom Endpoint and the cloud services transcribe the whole recording once it
+ * stops, so no words show before.
  */
 val SpeechProvider.transcribesAfterStop: Boolean
-    get() = account == null
+    get() = account == null || this == SpeechProvider.ChatGptAstra
 
 /**
  * The order providers are listed in everywhere in the UI: alphabetical, chosen deliberately so it
@@ -112,10 +125,14 @@ fun resolveSignedIn(preferred: Provider, signedIn: Set<Provider>): Provider =
     else providerOrder.firstOrNull { it in signedIn } ?: preferred
 
 /**
- * The speech provider a dictation uses: a server as chosen, an account as [resolveSignedIn] has it.
+ * The speech provider a dictation uses: the one chosen, unless [resolveSignedIn] has another
+ * account stand in for its own.
  */
-fun resolveSpeech(preferred: SpeechProvider, signedIn: Set<Provider>): SpeechProvider =
-    preferred.account?.let { resolveSignedIn(it, signedIn).speech } ?: preferred
+fun resolveSpeech(preferred: SpeechProvider, signedIn: Set<Provider>): SpeechProvider {
+    val account = preferred.account ?: return preferred
+    val usable = resolveSignedIn(account, signedIn)
+    return if (usable == account) preferred else usable.speech
+}
 
 /**
  * The provider a fresh install defaults to: whichever account the user is signed into, or the first

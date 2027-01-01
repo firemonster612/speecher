@@ -237,11 +237,7 @@ private fun refineOnce(
     // chatgpt.com sits behind Cloudflare, which rejects OkHttp's Conscrypt handshake with a 403.
     return httpPostStreaming(
         "$base/responses",
-        listOfNotNull(
-                "Authorization" to "Bearer ${tokens.accessToken}",
-                tokens.accountId()?.let { "ChatGPT-Account-ID" to it },
-            )
-            .toMap(),
+        chatGptHeaders(tokens),
         HttpBody(
             "application/json",
             chatGptBody(
@@ -265,10 +261,10 @@ private fun refineOnce(
 }
 
 /** Reads a server-sent-event stream until the provider's completion event. */
-private fun readRefinement(
+internal fun readRefinement(
     provider: OAuthProvider,
     reader: BufferedReader,
-    onText: (String) -> Unit,
+    onText: (String) -> Unit = {},
 ): String {
     val output = StringBuilder()
     var event = ""
@@ -474,6 +470,13 @@ private fun chatGptContent(message: String, context: RefinementContext): JsonEle
 }
 
 private const val SCREENSHOT_MEDIA_TYPE = "image/jpeg"
+
+internal fun chatGptHeaders(tokens: OAuthTokens): Map<String, String> =
+    listOfNotNull(
+            "Authorization" to "Bearer ${tokens.accessToken}",
+            tokens.accountId()?.let { "ChatGPT-Account-ID" to it },
+        )
+        .toMap()
 
 private fun OAuthTokens.accountId(): String? = runCatching {
     val claims = String(Base64.getUrlDecoder().decode(idToken.split('.')[1]))

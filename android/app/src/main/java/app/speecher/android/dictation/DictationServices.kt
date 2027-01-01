@@ -39,6 +39,7 @@ import app.speecher.protocol.refinementVocabulary
 import app.speecher.protocol.speechTerms
 import app.speecher.protocol.transcribeRecording
 import app.speecher.protocol.transcribeSpeech
+import app.speecher.protocol.transcribeWithAstra
 import app.speecher.protocol.webSocketTransport
 import app.speecher.protocol.withLearnedCorrections
 import app.speecher.protocol.withVariablesFilled
@@ -228,6 +229,19 @@ class DictationServices(
                     events,
                     endpoint,
                 )
+            }
+            SpeechProvider.ChatGptAstra -> {
+                val tokens = token(Provider.ChatGpt)
+                SpeechUploadClient(context.cacheDir, events, mayWrite) { audio, cancellation, _ ->
+                    transcribeWithAstra(
+                        tokens,
+                        audio,
+                        terms,
+                        settings.spokenLanguage,
+                        endpoints.getValue(Provider.ChatGpt).refinement,
+                        cancellation,
+                    )
+                }
             }
             SpeechProvider.Endpoint -> {
                 if (settings.speechEndpoint.server.isEmpty())

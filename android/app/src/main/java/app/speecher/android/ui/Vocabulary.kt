@@ -465,9 +465,9 @@ private fun WordEditor(
                     !provider.takesKeyTerms -> "This speech service takes no key terms."
                     provider == SpeechProvider.Claude ->
                         "Sent to Claude Voice as a hint, so it hears the term."
-                    provider is SpeechProvider.Cloud ->
-                        "Sent to ${provider.label} as a hint, so it hears the term."
-                    else -> "Sent to the Custom Endpoint in its prompt, so it hears the term."
+                    provider == SpeechProvider.Endpoint ->
+                        "Sent to the Custom Endpoint in its prompt, so it hears the term."
+                    else -> "Sent to ${provider.label} as a hint, so it hears the term."
                 }
             SwitchRow("Key term", keyTerm, "$hint Cleanup uses every term either way.") {
                 keyTerm = it
@@ -523,7 +523,7 @@ private fun WordEditor(
 /**
  * The words the speech service receives as key terms: those that fit both speech limits, then, for
  * Claude Voice, its header, and for a cloud service, its own limits. A Custom Endpoint takes them
- * all as its prompt; ChatGPT takes none.
+ * all as its prompt, and so does GPT-6.3 Astra; GPT Live Transcribe takes none.
  */
 internal fun keyTerms(settings: SpeecherSettings): Set<String> {
     val provider = settings.transcriptionProvider

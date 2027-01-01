@@ -46,6 +46,33 @@ class ProviderPickerTest {
     }
 
     @Test
+    fun `ChatGPT offers its speech models and keeps the one chosen`() {
+        var settings by
+            mutableStateOf(SpeecherSettings(transcriptionProvider = SpeechProvider.Claude))
+        compose.setContent {
+            SpeechPage(
+                settings,
+                setOf(Provider.ChatGpt, Provider.Claude),
+                emptySet(),
+                { settings = it },
+                {},
+                {},
+                {},
+            )
+        }
+        compose.onNodeWithText("Model").assertDoesNotExist()
+        compose.onNodeWithText("ChatGPT").performClick()
+        compose.onNodeWithText("GPT Live Transcribe").performClick()
+        compose.onNodeWithText("GPT-6.3 Astra").performClick()
+        assertEquals(SpeechProvider.ChatGptAstra, settings.transcriptionProvider)
+        // Astra transcribes the whole recording already.
+        compose.onNodeWithText("Extra transcription pass").assertDoesNotExist()
+        // Tapping the account again changes nothing.
+        compose.onNodeWithText("ChatGPT").assertIsSelected().performClick()
+        assertEquals(SpeechProvider.ChatGptAstra, settings.transcriptionProvider)
+    }
+
+    @Test
     fun `without an account, transcription offers only your own server`() {
         var settings by mutableStateOf(SpeecherSettings())
         compose.setContent {
