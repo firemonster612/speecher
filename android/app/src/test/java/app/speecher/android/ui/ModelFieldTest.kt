@@ -39,8 +39,9 @@ class ModelFieldTest {
     private fun click(text: String) = compose.onNodeWithText(text).performClick()
 
     @Test
-    fun `a picked model saves its id and shows its name`() {
+    fun `a picked model saves its id and shows its name, with no keyboard`() {
         show()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
         click("Claude Haiku 5.5")
         click("Claude Sonnet 5.5")
         assertEquals("claude-sonnet-5-5", settings.claudeRefinement.model)
@@ -62,5 +63,6 @@ class ModelFieldTest {
         // Leaving it with Done.
         field.performImeAction()
         compose.onNodeWithText("Claude Sonnet 5.5").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
     }
 }

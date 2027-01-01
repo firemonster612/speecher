@@ -13,21 +13,20 @@ import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -162,15 +161,13 @@ internal fun ModelField(
     onChange: (String) -> Unit,
 ) {
     val saved = models[model] ?: model
-    var typingOther by rememberSaveable { mutableStateOf(false) }
-    val typing = typingOther || models.isEmpty()
-    var text by rememberSaveable { mutableStateOf(saved) }
+    // What the user is typing, or null while the field shows the saved model.
+    var draft by remember { mutableStateOf<String?>(null) }
+    val typing = draft != null || models.isEmpty()
     var expanded by remember { mutableStateOf(false) }
-    val focusRequester = remember { FocusRequester() }
     val focus = LocalFocusManager.current
-    LaunchedEffect(typingOther) { if (typingOther) focusRequester.requestFocus() }
     fun edit(value: String) {
-        text = value
+        draft = value
         val typed = value.trim()
         onChange(
             if (typed.isEmpty()) default
@@ -179,31 +176,34 @@ internal fun ModelField(
     }
     ExposedDropdownMenuBox(expanded && !typing, { expanded = it }) {
         OutlinedTextField(
-            if (typing) text else saved,
+            draft ?: saved,
             ::edit,
             Modifier.fillMaxWidth()
-                .focusRequester(focusRequester)
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, !typing)
-                .onFocusChanged {
-                    if (!it.isFocused) {
-                        text = saved
-                        typingOther = false
-                    }
-                },
+                .onFocusChanged { if (!it.isFocused) draft = null },
             readOnly = !typing,
             label = { Text("Model") },
             supportingText = { Text(hint) },
             trailingIcon =
-                if (typing) null else ({ ExposedDropdownMenuDefaults.TrailingIcon(expanded) }),
+                when {
+                    !typing -> ({ ExposedDropdownMenuDefaults.TrailingIcon(expanded) })
+                    models.isEmpty() -> null
+                    // Back hides the keyboard but keeps focus, so this is the way back to the list.
+                    else -> ({
+                            IconButton(
+                                {
+                                    draft = null
+                                    focus.clearFocus()
+                                },
+                                Modifier.semantics { contentDescription = "Show models" },
+                            ) {
+                                ExposedDropdownMenuDefaults.TrailingIcon(false)
+                            }
+                        })
+                },
             keyboardOptions =
                 KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
-            keyboardActions =
-                KeyboardActions(
-                    onDone = {
-                        expanded = false
-                        focus.clearFocus()
-                    },
-                ),
+            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             singleLine = true,
         )
         ExposedDropdownMenu(expanded && !typing, { expanded = false }) {
@@ -220,8 +220,7 @@ internal fun ModelField(
                 text = { Text("Other model ID") },
                 onClick = {
                     expanded = false
-                    text = ""
-                    typingOther = true
+                    draft = ""
                 },
             )
         }
