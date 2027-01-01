@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QObject>
 
@@ -9,6 +10,7 @@ class QTimer;
 
 namespace speecher {
 
+class DictationSession;
 class SettingsStore;
 
 // Turns the Global Shortcut's presses and releases into dictation toggles,
@@ -23,13 +25,14 @@ public:
     // start, which decides whether a press starts one or ends it.
     ShortcutGesture(const SettingsStore &settings, std::function<bool()> sessionActive, QObject *parent = nullptr);
 
+    void followSession(DictationSession &session);
     void press();
     // heldMs is how long the binder saw the key held, or negative when it
     // cannot tell.
     void release(qint64 heldMs);
     // The binding or its backend changed: forget everything learned so far.
     void forget();
-    // Drops a push-to-talk start still waiting out the misfire window.
+    // Drop a start waiting for a hold or for the previous dictation.
     void dropDeferredStart();
     // The session the held key started is gone; its release must not act.
     void forgetStartedSession();
@@ -44,10 +47,13 @@ private:
     // release, which is what makes push-to-talk behave as toggle. Answered from
     // what the shortcut has already done, never probed; it starts out true.
     bool reportsRelease() const;
+    void startAfterStop();
 
     const SettingsStore &m_settings;
     std::function<bool()> m_sessionActive;
     QElapsedTimer m_press;
+    bool m_stopping = false;
+    QDeadlineTimer m_nextStart;
     // Only a press that started a session can end it on release; a press that
     // stopped one must not restart it.
     bool m_startedSession = false;

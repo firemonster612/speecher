@@ -1,6 +1,8 @@
 #include "app/ShortcutGesture.h"
 
 #include "core/SettingsStore.h"
+#include "dictation/DictationSession.h"
+#include "dictation/SessionRecording.h"
 
 #include <QTimer>
 
@@ -17,6 +19,9 @@ constexpr qint64 hybridHoldMs = 250;
 // Push-to-talk: a press that lifts inside this window is a brush of the key,
 // not a dictation, and must leave no trace.
 constexpr int pushToTalkMisfireMs = 200;
+// A slow final transcript can take several seconds. A stalled provider must
+// not open the microphone long after the person gave up.
+constexpr int nextStartWindowMs = 5000;
 
 } // namespace
 
@@ -28,7 +33,41 @@ ShortcutGesture::ShortcutGesture(const SettingsStore &settings, std::function<bo
 {
     m_pushToTalkStart->setSingleShot(true);
     m_pushToTalkStart->setInterval(pushToTalkMisfireMs);
-    connect(m_pushToTalkStart, &QTimer::timeout, this, &ShortcutGesture::startRequested);
+    connect(m_pushToTalkStart, &QTimer::timeout, this, [this] {
+        if (m_nextStart.hasExpired()) {
+            emit startRequested();
+        }
+    });
+}
+
+void ShortcutGesture::followSession(DictationSession &session)
+{
+    connect(&session, &DictationSession::stateChanged, this, [this, &session] {
+        const DictationState state = session.state();
+        const bool wasStopping = std::exchange(m_stopping, state == DictationState::Stopping);
+        if (m_nextStart.hasExpired()) {
+            return;
+        }
+        if (wasStopping && state == DictationState::Error && !session.recording()->exists()) {
+            // Silence leaves no words to deliver and no recording to recover.
+            QTimer::singleShot(0, this, &ShortcutGesture::startAfterStop);
+        } else if (!m_stopping && state != DictationState::Refining && state != DictationState::Delivering) {
+            dropDeferredStart();
+        }
+    });
+    // Delivering begins before the paste. Only after the answer, once the
+    // session has installed its receipt, can another dictation take its place.
+    connect(&session, &DictationSession::transcriptDelivered, this, &ShortcutGesture::startAfterStop,
+            Qt::QueuedConnection);
+}
+
+void ShortcutGesture::startAfterStop()
+{
+    // If the push-to-talk delay is still running, its timer owns the start.
+    const QDeadlineTimer deadline = std::exchange(m_nextStart, QDeadlineTimer{});
+    if (!deadline.hasExpired() && !m_pushToTalkStart->isActive() && !m_sessionActive()) {
+        emit startRequested();
+    }
 }
 
 // One binding drives every activation mode; the mode decides what a press and
@@ -58,6 +97,10 @@ void ShortcutGesture::press()
     m_down = true;
     m_press.start();
     m_startedSession = !m_sessionActive();
+    if (m_stopping) {
+        // Repeated presses while waiting ask for just one new dictation.
+        m_nextStart.setRemainingTime(nextStartWindowMs);
+    }
     const bool pushToTalk = m_startedSession && reportsRelease()
         && m_settings.dictationSnapshot().shortcutActivationMode == ShortcutActivationMode::PushToTalk;
     if (pushToTalk) {
@@ -69,7 +112,9 @@ void ShortcutGesture::press()
         m_pushToTalkStart->start();
         return;
     }
-    emit toggleRequested();
+    if (!m_stopping) {
+        emit toggleRequested();
+    }
 }
 
 // Everything press() learned applies to the binding and backend it learned it
@@ -79,7 +124,7 @@ void ShortcutGesture::press()
 // whole gesture state goes back to what it was at launch.
 void ShortcutGesture::forget()
 {
-    m_pushToTalkStart->stop();
+    dropDeferredStart();
     m_down = false;
     m_startedSession = false;
     m_releaseSeen = false;
@@ -88,6 +133,7 @@ void ShortcutGesture::forget()
 
 void ShortcutGesture::dropDeferredStart()
 {
+    m_nextStart = {};
     m_pushToTalkStart->stop();
 }
 
@@ -124,6 +170,7 @@ void ShortcutGesture::release(qint64 heldMs)
     case ShortcutActivationMode::Toggle:
         return;
     case ShortcutActivationMode::PushToTalk:
+        m_nextStart = {};
         if (!deferredStartPending && starting) {
             emit stopRequested();
         }
@@ -135,8 +182,11 @@ void ShortcutGesture::release(qint64 heldMs)
         // as a hold and cancelled the dictation it had just started; the
         // binder's physical hold says what the key actually did.
         const qint64 held = heldMs >= 0 ? heldMs : elapsed;
-        if (starting && held > hybridHoldMs) {
-            emit stopRequested();
+        if (held > hybridHoldMs) {
+            m_nextStart = {};
+            if (starting) {
+                emit stopRequested();
+            }
         }
         return;
     }
