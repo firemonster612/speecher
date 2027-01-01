@@ -67,15 +67,20 @@ class ModelFieldTest {
     }
 
     @Test
-    fun `a model list that arrives while typing shows the saved model, ready to pick`() {
-        var models by mutableStateOf(emptyMap<String, String>())
+    fun `a model picked elsewhere while typing shows instead of the draft`() {
         var model by mutableStateOf("old-model")
-        compose.setContent { ModelField(models, model, "") { model = it } }
-        compose.onNode(hasSetTextAction()).performTextReplacement("")
-        // A connection test lists the server's models and picks the first.
-        models = mapOf("picked-model" to "picked-model")
+        compose.setContent {
+            ModelField(mapOf("picked-model" to "Picked"), model, "") { model = it }
+        }
+        click("old-model")
+        click("Other model ID")
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextReplacement("x")
+        field.performTextReplacement("")
+        assertEquals("", model)
+        // A connection test that lists the same models picks the first.
         model = "picked-model"
-        compose.onNodeWithText("picked-model").assertIsDisplayed()
+        compose.onNodeWithText("Picked").assertIsDisplayed()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
     }
 }

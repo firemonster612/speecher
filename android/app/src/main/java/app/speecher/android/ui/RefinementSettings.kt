@@ -161,23 +161,24 @@ internal fun ModelField(
     onChange: (String) -> Unit,
 ) {
     val saved = models[model] ?: model
-    // What the user is typing, or null while the field shows the saved model. A new list of models,
-    // such as a connection test's, ends the typing.
-    var draft by remember(models) { mutableStateOf<String?>(null) }
-    val typing = draft != null || models.isEmpty()
+    // What the user is typing and the model it is for, or null while the field shows the saved
+    // model. A model saved from elsewhere, such as a connection test's pick, ends the typing.
+    var draft by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val typed = draft?.takeIf { it.second == model }?.first
+    val typing = typed != null || models.isEmpty()
     var expanded by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     fun edit(value: String) {
-        draft = value
-        val typed = value.trim()
-        onChange(
-            if (typed.isEmpty()) default
-            else models.entries.firstOrNull { it.value == typed }?.key ?: typed,
-        )
+        val text = value.trim()
+        val id =
+            if (text.isEmpty()) default
+            else models.entries.firstOrNull { it.value == text }?.key ?: text
+        draft = value to id
+        onChange(id)
     }
     ExposedDropdownMenuBox(expanded && !typing, { expanded = it }) {
         OutlinedTextField(
-            draft ?: saved,
+            typed ?: saved,
             ::edit,
             Modifier.fillMaxWidth()
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, !typing)
@@ -223,7 +224,7 @@ internal fun ModelField(
                 text = { Text("Other model ID") },
                 onClick = {
                     expanded = false
-                    draft = ""
+                    draft = "" to model
                 },
             )
         }
