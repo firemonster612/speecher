@@ -3,9 +3,11 @@ package app.speecher.android.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import app.speecher.android.provider.CleanupProvider
@@ -34,32 +36,31 @@ class ModelFieldTest {
         CleanupPage(settings, setOf(Provider.Claude), { settings = it }, {}, {})
     }
 
-    private val field
-        get() = compose.onNode(hasSetTextAction())
+    private fun click(text: String) = compose.onNodeWithText(text).performClick()
 
     @Test
-    fun `deleting a model letter by letter saves the default, shown by name once left`() {
+    fun `a picked model saves its id and shows its name`() {
         show()
-        field.assertTextContains("Claude Haiku 5.5")
-        for (length in "Claude Haiku 5.5".length - 1 downTo 0) {
-            field.performTextReplacement("Claude Haiku 5.5".take(length))
-        }
+        click("Claude Haiku 5.5")
+        click("Claude Sonnet 5.5")
         assertEquals("claude-sonnet-5-5", settings.claudeRefinement.model)
-        // Leaving it with Done.
-        field.performImeAction()
-        field.assertTextContains("Claude Sonnet 5.5")
+        compose.onNodeWithText("Claude Sonnet 5.5").assertIsDisplayed()
     }
 
     @Test
-    fun `a typed name saves its id and an unknown id saves as typed`() {
-        settings =
-            settings.withRefinement(Provider.Claude, RefinementChoice("claude-opus-5", "low"))
+    fun `another model ID saves as typed, a typed name as its id, and a cleared one as the default`() {
         show()
+        click("Claude Haiku 5.5")
+        click("Other model ID")
+        val field = compose.onNode(hasSetTextAction())
         field.performTextReplacement("Claude Opus 5.5")
         assertEquals("claude-opus-5-5", settings.claudeRefinement.model)
         field.performTextReplacement("claude-opus-9 ")
         assertEquals("claude-opus-9", settings.claudeRefinement.model)
+        field.performTextReplacement("")
+        assertEquals("claude-sonnet-5-5", settings.claudeRefinement.model)
+        // Leaving it with Done.
         field.performImeAction()
-        field.assertTextContains("claude-opus-9")
+        compose.onNodeWithText("Claude Sonnet 5.5").assertIsDisplayed()
     }
 }

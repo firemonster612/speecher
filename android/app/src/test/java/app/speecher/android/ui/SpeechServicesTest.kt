@@ -100,9 +100,11 @@ class SpeechServicesTest {
     @Test
     fun `a chosen model is kept by its id, and the default as no choice`() {
         showPage(groq)
-        field("Model").performTextReplacement("Whisper Large v3")
+        click("Whisper Large v3 Turbo")
+        compose.onNodeWithText("Whisper Large v3").performClick()
         assertEquals(CloudSpeechChoice(model = "whisper-large-v3"), settings.cloudSpeech(groq))
-        field("Model").performTextReplacement("Whisper Large v3 Turbo")
+        click("Whisper Large v3")
+        compose.onNodeWithText("Whisper Large v3 Turbo").performClick()
         assertEquals(CloudSpeechChoice(), settings.cloudSpeech(groq))
     }
 
