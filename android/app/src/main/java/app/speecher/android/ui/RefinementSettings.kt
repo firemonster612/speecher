@@ -166,7 +166,9 @@ internal fun ModelField(
     var draft by remember { mutableStateOf<Pair<String, String>?>(null) }
     val typed = draft?.takeIf { it.second == model }?.first
     val typing = typed != null || models.isEmpty()
-    var expanded by remember { mutableStateOf(false) }
+    // A new list, such as a connection test's, closes the menu rather than changing it under a
+    // finger.
+    var expanded by remember(models) { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     fun edit(value: String) {
         val text = value.trim()
