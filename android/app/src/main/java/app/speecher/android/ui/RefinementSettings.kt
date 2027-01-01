@@ -161,8 +161,9 @@ internal fun ModelField(
     onChange: (String) -> Unit,
 ) {
     val saved = models[model] ?: model
-    // What the user is typing, or null while the field shows the saved model.
-    var draft by remember { mutableStateOf<String?>(null) }
+    // What the user is typing, or null while the field shows the saved model. A new list of models,
+    // such as a connection test's, ends the typing.
+    var draft by remember(models) { mutableStateOf<String?>(null) }
     val typing = draft != null || models.isEmpty()
     var expanded by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -195,7 +196,9 @@ internal fun ModelField(
                                     draft = null
                                     focus.clearFocus()
                                 },
-                                Modifier.semantics { contentDescription = "Show models" },
+                                Modifier.semantics {
+                                    contentDescription = "Back to the model list"
+                                },
                             ) {
                                 ExposedDropdownMenuDefaults.TrailingIcon(false)
                             }

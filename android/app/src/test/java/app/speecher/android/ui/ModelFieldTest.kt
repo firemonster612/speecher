@@ -65,4 +65,17 @@ class ModelFieldTest {
         compose.onNodeWithText("Claude Sonnet 5.5").assertIsDisplayed()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
     }
+
+    @Test
+    fun `a model list that arrives while typing shows the saved model, ready to pick`() {
+        var models by mutableStateOf(emptyMap<String, String>())
+        var model by mutableStateOf("old-model")
+        compose.setContent { ModelField(models, model, "") { model = it } }
+        compose.onNode(hasSetTextAction()).performTextReplacement("")
+        // A connection test lists the server's models and picks the first.
+        models = mapOf("picked-model" to "picked-model")
+        model = "picked-model"
+        compose.onNodeWithText("picked-model").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+    }
 }
