@@ -14,6 +14,7 @@ val SpeechProvider.spokenLanguages: List<String>
         when (this) {
             SpeechProvider.ChatGpt -> codexDictationLanguages
             SpeechProvider.Claude -> claudeVoiceLanguages
+            SpeechProvider.ChatGptAstra,
             SpeechProvider.Endpoint -> endpointSpeechLanguages
             is SpeechProvider.Cloud ->
                 if (service.languages.isEmpty()) endpointSpeechLanguages

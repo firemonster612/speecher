@@ -27,12 +27,14 @@ import app.speecher.android.dictation.spokenLanguageName
 import app.speecher.android.dictation.spokenLanguages
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.SpeechProvider
+import app.speecher.android.provider.chatGptSpeechModels
 import app.speecher.android.provider.cloudSpeechByLabel
 import app.speecher.android.provider.hasBatchTranscription
 import app.speecher.android.provider.label
 import app.speecher.android.provider.providerOrder
 import app.speecher.android.provider.resolveSpeech
 import app.speecher.android.provider.speech
+import app.speecher.android.provider.transcribesAfterStop
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.protocol.AUTOMATIC_LANGUAGE
 import app.speecher.protocol.CloudSpeechService
@@ -64,11 +66,24 @@ fun SpeechPage(
             providerOrder.forEach { account ->
                 ProviderRow(
                     account.label,
-                    account.speech == provider,
+                    account == provider.account,
                     account.takeIf { it !in signedIn },
                     onSignIn,
                 ) {
-                    choose(account.speech)
+                    // Another account may stand in for the one chosen, so compare with the choice.
+                    if (account != settings.transcriptionProvider.account) choose(account.speech)
+                }
+                Reveal(
+                    provider.takeIf { account == Provider.ChatGpt && it in chatGptSpeechModels },
+                ) {
+                    DropdownRow(
+                        "Model",
+                        chatGptSpeechModels,
+                        it,
+                        if (it.transcribesAfterStop) "Transcribes after you stop."
+                        else "Shows words as you speak.",
+                        onSelect = ::choose,
+                    )
                 }
             }
             added.forEach { service ->
@@ -123,8 +138,8 @@ fun SpeechPage(
                 SwitchRow(
                     "Extra transcription pass",
                     settings.transcribePassEnabled,
-                    "Transcribes the whole recording again before inserting. More accurate, " +
-                        "slower.",
+                    "GPT Transcribe hears the whole recording again before inserting. More " +
+                        "accurate, slower.",
                 ) {
                     onChange(settings.copy(transcribePassEnabled = it))
                 }

@@ -24,10 +24,12 @@ import app.speecher.android.BuildConfig
 import app.speecher.android.R
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.SpeechProvider
+import app.speecher.android.provider.chatGptSpeechModels
 import app.speecher.android.provider.label
 import app.speecher.android.provider.providerOrder
 import app.speecher.android.provider.refinementModels
 import app.speecher.android.provider.resolveSignedIn
+import app.speecher.android.provider.resolveSpeech
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.update.UpdateState
 import app.speecher.android.update.versionDisplay
@@ -234,7 +236,9 @@ private fun transcriptionSummary(
 ): String {
     val provider = settings.transcriptionProvider
     val account = provider.account ?: return provider.label
-    return shownProvider(account, signedIn)?.accountLabel(sessionEnded) ?: "Not signed in"
+    val shown = shownProvider(account, signedIn) ?: return "Not signed in"
+    val model = chatGptSpeechModels[resolveSpeech(provider, signedIn)]
+    return listOfNotNull(shown.accountLabel(sessionEnded), model).joinToString()
 }
 
 private fun refinementSummary(

@@ -7,6 +7,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -237,11 +238,7 @@ private fun refineOnce(
     // chatgpt.com sits behind Cloudflare, which rejects OkHttp's Conscrypt handshake with a 403.
     return httpPostStreaming(
         "$base/responses",
-        listOfNotNull(
-                "Authorization" to "Bearer ${tokens.accessToken}",
-                tokens.accountId()?.let { "ChatGPT-Account-ID" to it },
-            )
-            .toMap(),
+        chatGptHeaders(tokens),
         HttpBody(
             "application/json",
             chatGptBody(
@@ -265,10 +262,10 @@ private fun refineOnce(
 }
 
 /** Reads a server-sent-event stream until the provider's completion event. */
-private fun readRefinement(
+internal fun readRefinement(
     provider: OAuthProvider,
     reader: BufferedReader,
-    onText: (String) -> Unit,
+    onText: (String) -> Unit = {},
 ): String {
     val output = StringBuilder()
     var event = ""
@@ -475,6 +472,13 @@ private fun chatGptContent(message: String, context: RefinementContext): JsonEle
 
 private const val SCREENSHOT_MEDIA_TYPE = "image/jpeg"
 
+internal fun chatGptHeaders(tokens: OAuthTokens): Map<String, String> =
+    listOfNotNull(
+            "Authorization" to "Bearer ${tokens.accessToken}",
+            tokens.accountId()?.let { "ChatGPT-Account-ID" to it },
+        )
+        .toMap()
+
 private fun OAuthTokens.accountId(): String? = runCatching {
     val claims = String(Base64.getUrlDecoder().decode(idToken.split('.')[1]))
     val json = Json.parseToJsonElement(claims) as JsonObject
@@ -516,6 +520,15 @@ private fun appendEvent(
                 "Refinement stopped before completion",
             )
         }
+    }
+    // ChatGPT may remark on the task before it answers; that text, just streamed, is no part of it.
+    val item = (json["item"] as? JsonObject).takeIf { name == "response.output_item.done" }
+    if ((item?.get("phase") as? JsonPrimitive)?.content == "commentary") {
+        val remark =
+            (item["content"] as? JsonArray).orEmpty().joinToString("") {
+                ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.content.orEmpty()
+            }
+        if (output.endsWith(remark)) output.setLength(output.length - remark.length)
     }
     val delta =
         if (provider == OAuthProvider.Claude && name == "content_block_delta") {
